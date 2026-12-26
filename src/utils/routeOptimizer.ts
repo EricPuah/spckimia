@@ -159,7 +159,8 @@ export function collectionPointRequiresCcmEntry(
   return pickupRequiresCcmEntry(`${cp.name || ''} ${cp.zone || ''}`);
 }
 
-export const MAX_NEARBY_CHAIN_KM = 100;
+export const MAX_CLOSE_CHAIN_KM = 30;
+export const MAX_NEARBY_CHAIN_KM = 90;
 
 export function haversineDistanceKm(a: GeoPoint, b: GeoPoint): number {
   const toRad = (deg: number) => (deg * Math.PI) / 180;
@@ -179,34 +180,29 @@ export function isNearbyTurnaround(fromLocation: string, toLocation: string): bo
   const fromClean = (fromLocation || '').trim();
   const toClean = (toLocation || '').trim();
   if (!fromClean || !toClean) return false;
-  const fromRegion = classifyOperationalRegion(fromClean);
-  const toRegion = classifyOperationalRegion(toClean);
-  if (fromRegion !== toRegion) return false;
   const fromGeo = resolveGeoPoint(fromClean);
   const toGeo = resolveGeoPoint(toClean);
+  if (fromGeo.country !== toGeo.country) return false;
   return haversineDistanceKm(fromGeo, toGeo) <= MAX_NEARBY_CHAIN_KM;
 }
 
 export function isLongRepositioningLeg(
   fromLocation: string,
   toLocation: string
-): { isLong: boolean; approxKm: number } {
+): { isLong: boolean; approxKm: number; crossesBorder: boolean } {
   const fromClean = (fromLocation || '').trim();
   const toClean = (toLocation || '').trim();
-  if (!fromClean || !toClean) return { isLong: false, approxKm: 0 };
+  if (!fromClean || !toClean) return { isLong: false, approxKm: 0, crossesBorder: false };
   const fromGeo = resolveGeoPoint(fromClean);
   const toGeo = resolveGeoPoint(toClean);
   const approxKm = Math.round(haversineDistanceKm(fromGeo, toGeo));
-  const fromRegion = classifyOperationalRegion(fromClean);
-  const toRegion = classifyOperationalRegion(toClean);
-  const involvesOutstation =
-    !isLocalOrSingaporeRegion(fromRegion) || !isLocalOrSingaporeRegion(toRegion);
-  const isLong =
-    approxKm > MAX_NEARBY_CHAIN_KM || (fromRegion !== toRegion && involvesOutstation);
-  return { isLong, approxKm };
+  const crossesBorder = fromGeo.country !== toGeo.country;
+  const isLong = approxKm > MAX_NEARBY_CHAIN_KM;
+  return { isLong, approxKm, crossesBorder };
 }
 
 export type RouteFlowStatus = 'smooth_chain' | 'smooth' | 'backtrack' | 'long_deadhead';
+export type EmptyLegStatus = 'none' | 'nearby' | 'chain' | 'border' | 'long_deadhead';
 
 export interface RouteStopInput {
   siteId: string;
@@ -221,6 +217,8 @@ export interface RouteProfitAnalysis {
   startLocationLabel: string;
   endTargetLabel: string;
   routeFlow: RouteFlowStatus;
+  emptyLegStatus: EmptyLegStatus;
+  emptyDistanceKm?: number;
   hasBacktrack: boolean;
   hasLongDeadhead: boolean;
   longDeadheadKm?: number;
@@ -246,7 +244,7 @@ export function detectRouteBacktrack(regions: readonly OperationalRegion[]): boo
 }
 
 export function optimizeOrderRoute(params: {
-  homeDepot: HomeDepot;
+  homeDepot?: HomeDepot;
   startLocation?: string;
   nextChainPickupLocation?: string;
   returnToDepotAfterNextPickup?: boolean;
@@ -262,15 +260,10 @@ export function optimizeOrderRoute(params: {
   isMainCouple: boolean;
   requiresTankMove?: boolean;
 }): RouteProfitAnalysis {
-  const depotGeo = resolveGeoPoint(params.homeDepot);
-  const startGeo = resolveGeoPoint(params.startLocation || params.homeDepot);
-  const endGeo = resolveGeoPoint(params.nextChainPickupLocation || params.homeDepot);
-  const depotAfterEndGeo =
-    params.returnToDepotAfterNextPickup &&
-    params.nextChainPickupLocation &&
-    endGeo.label !== depotGeo.label
-      ? depotGeo
-      : undefined;
+  const hasStart = Boolean(params.startLocation?.trim());
+  const hasNext = Boolean(params.nextChainPickupLocation?.trim());
+  const startGeo = hasStart ? resolveGeoPoint(params.startLocation!) : undefined;
+  const endGeo = hasNext ? resolveGeoPoint(params.nextChainPickupLocation!) : undefined;
   const pickupGeo = resolveGeoPoint(params.pickupLocation);
 
   // Drivers always visit stops in the entered order: Site 1 -> Site 2 -> ...
@@ -282,26 +275,33 @@ export function optimizeOrderRoute(params: {
 
   const crossesSgBorder =
     pickupGeo.country === 'SG' ||
-    startGeo.country === 'SG' ||
+    Boolean(startGeo && startGeo.country === 'SG') ||
     orderedStops.some((s) => s.geo.country === 'SG');
 
   const startReposition =
-    params.startLocation?.trim() && params.pickupLocation?.trim()
-      ? isLongRepositioningLeg(params.startLocation, params.pickupLocation)
-      : { isLong: false, approxKm: 0 };
+    hasStart && params.pickupLocation?.trim()
+      ? isLongRepositioningLeg(params.startLocation!, params.pickupLocation)
+      : { isLong: false, approxKm: 0, crossesBorder: false };
 
   const lastStop = orderedStops[orderedStops.length - 1];
   const lastStopLocation = lastStop ? lastStop.stop.area || lastStop.stop.siteName : '';
-  const isNightReturnToCustoms =
-    Boolean(params.nextChainPickupLocation?.trim()) &&
-    endGeo.label === 'Customs (SG)';
+  const isNightReturnToCustoms = Boolean(endGeo && endGeo.label === 'Customs (SG)');
   const nextReposition =
-    params.nextChainPickupLocation?.trim() &&
-    lastStopLocation &&
-    !isNightReturnToCustoms
-      ? isLongRepositioningLeg(lastStopLocation, params.nextChainPickupLocation)
-      : { isLong: false, approxKm: 0 };
+    hasNext && lastStopLocation && !isNightReturnToCustoms
+      ? isLongRepositioningLeg(lastStopLocation, params.nextChainPickupLocation!)
+      : { isLong: false, approxKm: 0, crossesBorder: false };
 
+  const emptyLegStatus: EmptyLegStatus = !hasStart
+    ? 'none'
+    : startReposition.isLong
+    ? 'long_deadhead'
+    : startReposition.crossesBorder
+    ? 'border'
+    : startReposition.approxKm <= MAX_CLOSE_CHAIN_KM
+    ? 'nearby'
+    : 'chain';
+
+  const emptyDistanceKm = hasStart ? startReposition.approxKm : undefined;
   const hasLongDeadhead = startReposition.isLong || nextReposition.isLong;
   const longDeadheadKm = hasLongDeadhead
     ? Math.max(
@@ -313,24 +313,19 @@ export function optimizeOrderRoute(params: {
   const isSmoothChain =
     !params.suppressChainBonus &&
     !hasLongDeadhead &&
-    Boolean(params.startLocation?.trim() || params.nextChainPickupLocation?.trim());
+    (hasStart || hasNext);
 
-  // Build active working regional flow (exclude normal home-depot start/end so depot location never skews scoring)
-  const flowRegions: OperationalRegion[] = [];
-  if (params.startLocation?.trim()) {
-    flowRegions.push(classifyOperationalRegion(params.startLocation));
-  }
+  // Only flag backtrack inside this single order's own pickup -> stops sequence
+  // (never let a previous or next day's order turn a normal reload into a fake U-turn).
+  const orderFlowRegions: OperationalRegion[] = [];
   if (params.pickupLocation.trim()) {
-    flowRegions.push(classifyOperationalRegion(params.pickupLocation));
+    orderFlowRegions.push(classifyOperationalRegion(params.pickupLocation));
   }
   for (const item of orderedStops) {
-    flowRegions.push(item.region);
-  }
-  if (params.nextChainPickupLocation?.trim() && !depotAfterEndGeo) {
-    flowRegions.push(classifyOperationalRegion(params.nextChainPickupLocation));
+    orderFlowRegions.push(item.region);
   }
 
-  const hasBacktrack = detectRouteBacktrack(flowRegions);
+  const hasBacktrack = detectRouteBacktrack(orderFlowRegions);
   const routeFlow: RouteFlowStatus = hasBacktrack
     ? 'backtrack'
     : hasLongDeadhead
@@ -339,7 +334,7 @@ export function optimizeOrderRoute(params: {
     ? 'smooth_chain'
     : 'smooth';
 
-  // Flat, depot-agnostic scoring: Senai and Pasir Gudang score identically.
+  // Depot-agnostic distance-based route scoring: home depot is never used.
   const routeEfficiencyPoints =
     routeFlow === 'smooth_chain'
       ? 18
@@ -351,33 +346,29 @@ export function optimizeOrderRoute(params: {
     .map((item) => item.geo.label || item.stop.area || item.stop.siteName)
     .join(' → ');
 
-  const longDeadheadNote = startReposition.isLong
+  const longDeadheadNote = startReposition.isLong && startGeo
     ? `Long repositioning (${startGeo.label} → ${pickupGeo.label}, ~${startReposition.approxKm} km) — nearer unit preferred`
-    : nextReposition.isLong && lastStop
+    : nextReposition.isLong && lastStop && endGeo
     ? `Long repositioning (${lastStop.geo.label} → ${endGeo.label}, ~${nextReposition.approxKm} km) — nearer unit preferred`
     : '';
 
   const chainSummary =
     longDeadheadNote ||
     params.chainNote ||
-    (isSmoothChain && !hasBacktrack
-      ? `Smooth chain from ${startGeo.label}`
+    (isSmoothChain && !hasBacktrack && startGeo
+      ? `Near ${startGeo.label} (~${startReposition.approxKm} km empty)`
       : hasBacktrack
-      ? 'Redundant routing (backtracks between regions)'
+      ? 'Out-of-order stops (backtracks between regions)'
       : '');
-
-  const endTargetLabel = params.nextChainPickupLocation
-    ? depotAfterEndGeo
-      ? `${endGeo.label} → ${params.homeDepot}`
-      : endGeo.label
-    : params.homeDepot;
 
   return {
     optimizedStopOrder: orderedStops.map((item) => item.stop),
     optimizedAreasLabel,
-    startLocationLabel: params.startLocation ? startGeo.label : params.homeDepot,
-    endTargetLabel,
+    startLocationLabel: startGeo ? startGeo.label : '',
+    endTargetLabel: endGeo ? endGeo.label : '',
     routeFlow,
+    emptyLegStatus,
+    ...(emptyDistanceKm !== undefined ? { emptyDistanceKm } : {}),
     hasBacktrack,
     hasLongDeadhead,
     ...(longDeadheadKm !== undefined ? { longDeadheadKm } : {}),

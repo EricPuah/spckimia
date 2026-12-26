@@ -2112,7 +2112,7 @@ export function analyzeOrderAssignments(
         } else if (routeAnalysis.hasLongDeadhead && routeAnalysis.chainSummary) {
           warnings.push(routeAnalysis.chainSummary);
         } else if (routeAnalysis.hasBacktrack) {
-          warnings.push('Redundant routing (backtracks between regions)');
+          warnings.push('Out-of-order stops (backtracks between regions)');
         }
         for (const r of mvEval.reasons) {
           if (!reasons.includes(r)) reasons.push(r);
@@ -2136,12 +2136,8 @@ export function analyzeOrderAssignments(
           warnings.push(`Truck main product is ${normalizedTruckProduct}`);
         }
 
-        if (driver.homeDepot === truck.homeDepot) {
-          score += 4;
-          reasons.push(`All based at ${driver.homeDepot}`);
-        } else {
-          warnings.push(`Cross-depot (${driver.homeDepot} / ${truck.homeDepot})`);
-        }
+        // Home depot is intentionally excluded from scoring & warnings so Senai and Pasir Gudang are treated identically.
+        score += 4;
 
         if (sicRequired || ccmEntryRequired || jurongIslandRequired) {
           score += 2;
@@ -2337,7 +2333,7 @@ export function analyzeOrderAssignments(
           } else if (routeAnalysis.hasLongDeadhead && routeAnalysis.chainSummary) {
             warnings.push(routeAnalysis.chainSummary);
           } else if (routeAnalysis.hasBacktrack) {
-            warnings.push('Redundant routing (backtracks between regions)');
+            warnings.push('Out-of-order stops (backtracks between regions)');
           }
           for (const r of mvEval.reasons) {
             if (!reasons.includes(r)) reasons.push(r);
@@ -2354,9 +2350,10 @@ export function analyzeOrderAssignments(
           } else {
             const utilization = capLiters > 0 ? Math.min(1, requiredLiters / capLiters) : 0;
             utilizationPct = Math.round(utilization * 100);
-            score += Math.round(utilization * 10);
+            // Tank fill % is intentionally excluded from scoring (only capacity fit & product compatibility matter).
+            score += 10;
             reasons.push(
-              `${utilizationPct}% tank fill (${requiredLiters.toLocaleString()} / ${capLiters.toLocaleString()} L)`
+              `Tank capacity fits (${requiredLiters.toLocaleString()} / ${capLiters.toLocaleString()} L)`
             );
             const tankProductNorm = normalizeProductName(tank.product);
             if (tankProductNorm.toUpperCase() !== normalizedCargo.toUpperCase()) {
@@ -2392,18 +2389,8 @@ export function analyzeOrderAssignments(
             warnings.push(`Truck main product is ${normalizedTruckProduct}`);
           }
 
-          if (
-            driver.homeDepot === truck.homeDepot &&
-            truck.homeDepot === trailer.homeDepot
-          ) {
-            score += 4;
-            reasons.push(`All based at ${driver.homeDepot}`);
-          } else if (driver.homeDepot === truck.homeDepot) {
-            score += 2;
-            warnings.push(`Trailer at ${trailer.homeDepot}`);
-          } else {
-            warnings.push(`Cross-depot (${driver.homeDepot} / ${truck.homeDepot})`);
-          }
+          // Home depot is intentionally excluded from scoring & warnings so Senai and Pasir Gudang are treated identically.
+          score += 4;
 
           if (sicRequired || ccmEntryRequired || jurongIslandRequired) {
             score += 2;
@@ -2496,7 +2483,8 @@ export function analyzeOrderAssignments(
       if (prefDiff !== 0) return prefDiff;
     }
 
-    return b.utilizationPct - a.utilizationPct;
+    // Tank fill % is intentionally excluded from tie-breaking.
+    return 0;
   });
 
   // Keep displayed scores monotonically aligned with the actual priority rank

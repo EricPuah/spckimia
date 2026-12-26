@@ -5539,12 +5539,37 @@ test('analyzeOrderAssignments prioritizes clicked row truck (JWQ7738 / JXQ1938) 
   );
   assert.equal(workloadNeutralPref.candidates[0]?.truck.plateNumber, 'JWQ7738');
 
-  // 5. Truly lower-scoring clicked truck (e.g. cross-depot homeDepot mismatch) does NOT overtake a strictly higher-scoring tanker
-  const lowerScorePref = analyzeOrderAssignments(
+  // 5. Home depot mismatch (Senai vs Pasir Gudang) does NOT lower JWQ7738's score anymore — it still ties and ranks #1 when clicked
+  const depotNeutralPref = analyzeOrderAssignments(
     newOrder,
     [sameSite],
     [drvJwq, drvJxq],
     [{ ...trkJwq, homeDepot: 'Senai' }, trkJxq],
+    [trlJwq, trlJxq],
+    [tnkJwq, tnkJxq],
+    [newOrder],
+    [],
+    [],
+    defaultProducts,
+    collectionPoints,
+    [],
+    [],
+    [],
+    undefined,
+    { preferredTruckId: trkJwq.id, preferredDriverId: drvJwq.id }
+  );
+  assert.equal(
+    depotNeutralPref.candidates.find((c) => c.truck.id === trkJxq.id)?.score,
+    depotNeutralPref.candidates.find((c) => c.truck.id === trkJwq.id)?.score
+  );
+  assert.equal(depotNeutralPref.candidates[0]?.truck.plateNumber, 'JWQ7738');
+
+  // 6. Truly lower-scoring clicked truck (e.g. non-matching main product) does NOT overtake a strictly higher-scoring tanker
+  const lowerScorePref = analyzeOrderAssignments(
+    newOrder,
+    [sameSite],
+    [drvJwq, drvJxq],
+    [{ ...trkJwq, mainProduct: 'HCL' }, trkJxq],
     [trlJwq, trlJxq],
     [tnkJwq, tnkJxq],
     [newOrder],
@@ -5708,7 +5733,7 @@ test('Local and Singapore deliveries return straight to home depot when no prelo
   const drvACandNoPreload = noPreloadAnalysis.candidates.find((c) => c.driver.id === drvA.id);
   const drvBCandNoPreload = noPreloadAnalysis.candidates.find((c) => c.driver.id === drvB.id);
   assert.ok(drvACandNoPreload && drvBCandNoPreload);
-  assert.equal(drvACandNoPreload.routeAnalysis.startLocationLabel, 'Pasir Gudang');
+  assert.equal(drvACandNoPreload.routeAnalysis.startLocationLabel, '');
   assert.equal(drvACandNoPreload.isChainedRoute, false);
   assert.equal(drvACandNoPreload.score, drvBCandNoPreload.score);
 
@@ -5756,7 +5781,7 @@ test('Local and Singapore deliveries return straight to home depot when no prelo
     products: defaultProducts,
     collectionPoints: localCollectionPoints,
   });
-  assert.equal(day1Check.routeAnalysis?.endTargetLabel, 'Jurong Island → Pasir Gudang');
+  assert.equal(day1Check.routeAnalysis?.endTargetLabel, 'Jurong Island');
 
   const preloadAnalysis = analyzeOrderAssignments(
     {
@@ -5992,6 +6017,16 @@ test('LTE stop order stays Site 1 -> Site 2, home-depot return leg is neutralize
     'PGW'
   );
   assert.equal(pickDefaultPickupLocation([], 'KOH'), 'NPBT');
+  // H2SO4 defaults to CAL (word-boundary safe so e.g. 'Local Depot' is ignored)
+  assert.equal(
+    pickDefaultPickupLocation([{ name: 'PGW' }, { name: 'CAL' }, { name: 'NPBT' }], 'H2SO4'),
+    'CAL'
+  );
+  assert.equal(
+    pickDefaultPickupLocation([{ name: 'PGW' }, { name: 'Local Depot' }, { name: 'CAL Terminal' }], 'h2so4'),
+    'CAL Terminal'
+  );
+  assert.equal(pickDefaultPickupLocation([], 'H2SO4'), 'CAL');
   // KOH defaults customer to TMK
   assert.equal(
     pickDefaultCustomerId(
@@ -6503,6 +6538,155 @@ test('Same-day turnaround rejects Rawang -> CIFE as a smooth chain and ranks nea
     hilmiCand.warnings.some((w) => w.toLowerCase().includes('long repositioning')),
     'Should warn dispatcher about Rawang -> CIFE long repositioning'
   );
+});
+
+test('Routing and scoring ignore home depot and tank fill %, keep open routes clean, allow Nilai -> Banting nearby chain, and scope backtrack checks to a single order', () => {
+  const pgSite: CustomerSite = {
+    ...nonSicSite,
+    id: 'site_neutral_pg',
+    name: 'Pasir Gudang Plant',
+    zone: 'Pasir Gudang',
+    sicNeeded: false,
+    sicTrainingKey: '',
+  };
+  const pgPickup: CollectionPoint = {
+    ...collectionPoints[0],
+    id: 'cp_neutral_pg',
+    name: 'PGW',
+    zone: 'Pasir Gudang',
+    sicNeeded: false,
+    sicTrainingKey: '',
+  };
+  const trkPg: Truck = {
+    ...trucks[0],
+    id: 'trk_neutral_pg',
+    plateNumber: 'JPA1001',
+    unitCode: 'N1',
+    truckClass: 'prime_mover',
+    mainProduct: 'HYPO',
+    homeDepot: 'Pasir Gudang',
+    status: 'available',
+  };
+  const trkSenai: Truck = {
+    ...trkPg,
+    id: 'trk_neutral_senai',
+    plateNumber: 'JSB2002',
+    unitCode: 'N2',
+    homeDepot: 'Senai',
+  };
+  const drvPg: DriverRecordView = {
+    ...drivers[0],
+    id: 'drv_neutral_pg',
+    name: 'Driver PG',
+    mainTruckId: trkPg.id,
+    allowedProducts: ['HYPO'],
+    homeDepot: 'Pasir Gudang',
+  };
+  const drvSenai: DriverRecordView = {
+    ...drivers[0],
+    id: 'drv_neutral_senai',
+    name: 'Driver Senai',
+    mainTruckId: trkSenai.id,
+    allowedProducts: ['HYPO'],
+    homeDepot: 'Senai',
+  };
+  const trlPg: Trailer = {
+    ...trailers[0],
+    id: 'trl_neutral_pg',
+    trailerCode: 'T/N1',
+    mainTruckId: trkPg.id,
+    homeDepot: 'Pasir Gudang',
+  };
+  const trlSenai: Trailer = {
+    ...trailers[0],
+    id: 'trl_neutral_senai',
+    trailerCode: 'T/N2',
+    mainTruckId: trkSenai.id,
+    homeDepot: 'Senai',
+  };
+  // Different tank capacities (24,000 L vs 32,000 L) on the exact same load -> different utilization %, identical score
+  const tnkPg: Tank = {
+    ...tanks[0],
+    id: 'tnk_neutral_pg',
+    tankCode: 'TNK-N1',
+    product: 'HYPO',
+    capacityLiters: 24000,
+    currentTrailerId: trlPg.id,
+  };
+  const tnkSenai: Tank = {
+    ...tanks[0],
+    id: 'tnk_neutral_senai',
+    tankCode: 'TNK-N2',
+    product: 'HYPO',
+    capacityLiters: 32000,
+    currentTrailerId: trlSenai.id,
+  };
+  const order: TransportOrder = {
+    ...baseOrder,
+    id: 'ord_neutral_1',
+    lteNumber: '47001',
+    cargoType: 'HYPO',
+    volumeTons: 20,
+    pickupLocation: 'PGW',
+    siteId: pgSite.id,
+    siteName: pgSite.name,
+    stops: [{ siteId: pgSite.id, siteName: pgSite.name, volumeTons: 20 }],
+    collectionDate: '2026-12-22',
+    deliveryDate: '2026-12-22',
+    status: 'unassigned',
+    assignedDriverId: '',
+    assignedTruckId: '',
+    assignedTrailerId: '',
+    assignedTankId: '',
+  };
+
+  // Senai driver/truck/trailer with a bigger 32k tank (lower fill %) listed FIRST to confirm tank fill % does not break ties either
+  const analysis = analyzeOrderAssignments(
+    order,
+    [pgSite],
+    [drvSenai, drvPg],
+    [trkSenai, trkPg],
+    [trlSenai, trlPg],
+    [tnkSenai, tnkPg],
+    [order],
+    [],
+    [],
+    defaultProducts,
+    [pgPickup]
+  );
+  const pgCand = analysis.candidates.find((c) => c.truck.id === trkPg.id);
+  const senaiCand = analysis.candidates.find((c) => c.truck.id === trkSenai.id);
+  assert.ok(pgCand && senaiCand);
+  assert.ok(pgCand.utilizationPct > senaiCand.utilizationPct);
+  assert.equal(pgCand.score, senaiCand.score);
+  assert.equal(analysis.candidates[0]?.truck.id, trkSenai.id);
+  for (const cand of [pgCand, senaiCand]) {
+    assert.equal(cand.routeAnalysis.startLocationLabel, '');
+    assert.equal(cand.routeAnalysis.endTargetLabel, '');
+    assert.equal(cand.routeAnalysis.emptyLegStatus, 'none');
+    const allNotes = [...cand.reasons, ...cand.warnings].join(' | ');
+    assert.ok(!/cross-depot|all based at|trailer at |tank fill/i.test(allNotes));
+  }
+
+  // Same-country short turnaround (Nilai -> Banting) is accepted as nearby chain
+  assert.equal(isNearbyTurnaround('Nilai', 'Banting'), true);
+
+  // Normal reload across prev -> current -> next orders (SG -> PGW -> SG) is NOT flagged as a backtrack
+  const reloadRoute = optimizeOrderRoute({
+    startLocation: 'Tuas',
+    pickupLocation: 'PGW',
+    stops: [{ siteId: pgSite.id, siteName: pgSite.name, area: 'Pasir Gudang', volumeTons: 20 }],
+    nextChainPickupLocation: 'Jurong Island',
+    volumeTons: 20,
+    isCargoOrder: false,
+    requiredLiters: 16000,
+    tankCapacityLiters: 24000,
+    isMainCouple: true,
+    requiresTankMove: false,
+  });
+  assert.equal(reloadRoute.hasBacktrack, false);
+  assert.equal(reloadRoute.startLocationLabel, 'Tuas');
+  assert.equal(reloadRoute.endTargetLabel, 'Jurong Island');
 });
 
 

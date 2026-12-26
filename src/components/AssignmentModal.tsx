@@ -94,7 +94,7 @@ interface AssignmentModalProps {
   ) => Promise<void>;
 }
 
-type MatchSortBy = 'couple_score' | 'flow' | 'fill';
+type MatchSortBy = 'couple_score' | 'flow';
 
 export function AssignmentModal({
   order,
@@ -236,8 +236,6 @@ export function AssignmentModal({
       switch (matchSortBy) {
         case 'flow':
           return (flowRank(a) - flowRank(b)) * dir;
-        case 'fill':
-          return (a.utilizationPct - b.utilizationPct) * dir;
         default:
           return 0;
       }
@@ -856,12 +854,18 @@ export function AssignmentModal({
                               <div className="font-semibold">All compliance &amp; same-day checks passed</div>
                               {manualEvaluation.routeAnalysis && (
                                 <div className="text-emerald-800 mt-0.5">
-                                  {manualEvaluation.routeAnalysis.startLocationLabel} →{' '}
-                                  {order.pickupLocation} →{' '}
-                                  {manualEvaluation.routeAnalysis.optimizedAreasLabel} →{' '}
-                                  {manualEvaluation.routeAnalysis.endTargetLabel}
+                                  {[
+                                    manualEvaluation.routeAnalysis.startLocationLabel,
+                                    order.pickupLocation,
+                                    manualEvaluation.routeAnalysis.optimizedAreasLabel,
+                                  ]
+                                    .filter(Boolean)
+                                    .join(' → ')}
+                                  {manualEvaluation.routeAnalysis.endTargetLabel
+                                    ? ` · Next: ${manualEvaluation.routeAnalysis.endTargetLabel}`
+                                    : ''}
                                   {!isCargoOrder &&
-                                    ` · Tank Fill ${manualEvaluation.utilizationPct}% (${manualEvaluation.requiredLiters.toLocaleString()} / ${manualEvaluation.tankCapacityLiters.toLocaleString()} L)`}
+                                    ` · Tank fits (${manualEvaluation.requiredLiters.toLocaleString()} / ${manualEvaluation.tankCapacityLiters.toLocaleString()} L)`}
                                 </div>
                               )}
                             </div>
@@ -994,7 +998,6 @@ export function AssignmentModal({
                       options={[
                         { value: 'couple_score', label: 'Fixed Couple & Score' },
                         { value: 'flow', label: 'Route Flow' },
-                        { value: 'fill', label: 'Tank Fill %' },
                       ]}
                     />
                   </div>
@@ -1169,7 +1172,7 @@ export function AssignmentModal({
                                       <span>
                                         {isCargoOrder
                                           ? '· CARGO unit'
-                                          : `· ${cand.requiredLiters.toLocaleString()} / ${cand.tankCapacityLiters.toLocaleString()} L (${cand.utilizationPct}%)`}
+                                          : `· ${cand.requiredLiters.toLocaleString()} / ${cand.tankCapacityLiters.toLocaleString()} L`}
                                       </span>
                                     </div>
                                   </>
@@ -1191,26 +1194,53 @@ export function AssignmentModal({
                               <div className="flex items-center gap-2 text-slate-700 min-w-0">
                                 <Route className="w-3.5 h-3.5 text-[#132a52] shrink-0" />
                                 <span className="truncate font-medium">
-                                  {route.startLocationLabel} → {order.pickupLocation} →{' '}
-                                  {route.optimizedAreasLabel} → {route.endTargetLabel}
+                                  {[
+                                    route.startLocationLabel,
+                                    order.pickupLocation,
+                                    route.optimizedAreasLabel,
+                                  ]
+                                    .filter(Boolean)
+                                    .join(' → ')}
+                                  {route.endTargetLabel && (
+                                    <span className="text-slate-500 font-normal">
+                                      {' '}· Next: {route.endTargetLabel}
+                                    </span>
+                                  )}
                                 </span>
                               </div>
                               <div className="flex flex-wrap items-center gap-x-2 shrink-0">
                                 {cand.isChainedRoute ? (
                                   <span className="text-[11px] font-semibold text-emerald-700 whitespace-nowrap">
                                     Smooth chain
-                                  </span>
-                                ) : route.hasBacktrack ? (
-                                  <span className="text-[11px] font-semibold text-amber-700 whitespace-nowrap">
-                                    Redundant U-turn
+                                    {typeof route.emptyDistanceKm === 'number'
+                                      ? ` (~${route.emptyDistanceKm} km)`
+                                      : ''}
                                   </span>
                                 ) : route.hasLongDeadhead ? (
                                   <span className="text-[11px] font-semibold text-amber-700 whitespace-nowrap">
                                     Long deadhead
+                                    {typeof route.longDeadheadKm === 'number'
+                                      ? ` (~${route.longDeadheadKm} km)`
+                                      : ''}
+                                  </span>
+                                ) : route.hasBacktrack ? (
+                                  <span className="text-[11px] font-semibold text-amber-700 whitespace-nowrap">
+                                    Out-of-order stops
+                                  </span>
+                                ) : route.emptyLegStatus === 'nearby' ? (
+                                  <span className="text-[11px] font-medium text-emerald-700 whitespace-nowrap">
+                                    Nearby
+                                    {typeof route.emptyDistanceKm === 'number'
+                                      ? ` (~${route.emptyDistanceKm} km)`
+                                      : ''}
+                                  </span>
+                                ) : route.emptyLegStatus === 'border' ? (
+                                  <span className="text-[11px] text-slate-600 whitespace-nowrap">
+                                    Border crossing
                                   </span>
                                 ) : (
                                   <span className="text-[11px] text-slate-500 whitespace-nowrap">
-                                    Smooth route
+                                    Open
                                   </span>
                                 )}
                               </div>

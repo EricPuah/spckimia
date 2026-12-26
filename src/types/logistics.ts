@@ -879,7 +879,9 @@ export function pickDefaultPickupLocation(
   const candidates = options
     .map((o) => (o.name || '').trim())
     .filter((name) => name.length > 0);
-  const isKoh = normalizeProductName(cargoType || '').toUpperCase() === 'KOH';
+  const normalizedProduct = normalizeProductName(cargoType || '').toUpperCase();
+  const isKoh = normalizedProduct === 'KOH';
+  const isH2so4 = normalizedProduct === 'H2SO4';
 
   if (isKoh) {
     if (candidates.length === 0) return 'NPBT';
@@ -889,6 +891,16 @@ export function pickDefaultPickupLocation(
       .filter((name) => /\bNPBT\b/i.test(name))
       .sort((a, b) => a.length - b.length)[0];
     if (wordNpbt) return wordNpbt;
+  }
+
+  if (isH2so4) {
+    if (candidates.length === 0) return 'CAL';
+    const exactCal = candidates.find((name) => name.toUpperCase() === 'CAL');
+    if (exactCal) return exactCal;
+    const wordCal = candidates
+      .filter((name) => /\bCAL\b/i.test(name))
+      .sort((a, b) => a.length - b.length)[0];
+    if (wordCal) return wordCal;
   }
 
   if (candidates.length === 0) return PICKUP_PRESETS[0];
