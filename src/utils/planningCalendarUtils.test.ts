@@ -258,9 +258,10 @@ test('buildBoardScheduleData packs cross-product extra orders into the 1st avail
   assert.equal(board.orderPlacedRowMap.get(ord22B.id), 'xprod_CSL_slot_2');
   // JTP's single order on 24/12 lands in the 1st extra row!
   assert.equal(board.orderPlacedRowMap.get(ord24C.id), 'xprod_CSL_slot_1');
-  // Preload + delivery on 25-26/12 stay together in slot 1; concurrent 25/12 order uses slot 2
+  // Preload on 25/12 does NOT block 26/12 from using slot 1, so both stay in slot 1 with zero empty gaps
   assert.equal(board.orderPlacedRowMap.get(ord25B.id), 'xprod_CSL_slot_1');
-  assert.equal(board.orderPlacedRowMap.get(ord26Preload.id), 'xprod_CSL_slot_2');
+  assert.equal(board.orderPlacedRowMap.get(ord26Preload.id), 'xprod_CSL_slot_1');
+  assert.equal(board.preloadMap.get('xprod_CSL_slot_1__2026-12-25')?.length, 1);
 });
 
 test('buildBoardScheduleData packs extra orders into the 1st available extra row across all products (KOH, HCL, HYPO, H2SO4, CARGO)', () => {
@@ -343,4 +344,168 @@ test('buildBoardScheduleData packs extra orders into the 1st available extra row
     assert.equal(board.orderPlacedRowMap.get(`ord_${prod}_22_2`), `xprod_${prod}_slot_2`);
     assert.equal(board.orderPlacedRowMap.get(`ord_${prod}_24_1`), `xprod_${prod}_slot_1`);
   }
+});
+
+test('buildBoardScheduleData prevents preload cascades from creating unnecessary extra rows or empty slot_1 cells and puts active orders before cancelled ones', () => {
+  const seed = createLocalSeedDataset('u_test');
+  const baseRows = buildFleetScheduleRows({
+    drivers: seed.drivers,
+    trucks: seed.trucks,
+    trailers: seed.trailers,
+    tanks: seed.tanks,
+    vehicleExpiryRecords: seed.vehicleExpiryRecords,
+    products: seed.products,
+  });
+  const template = seed.orders[0];
+  const nonKohTrucks = seed.trucks.filter((t) => (t.mainProduct || '').toUpperCase() !== 'KOH');
+  assert.ok(nonKohTrucks.length >= 2);
+  const [trkA, trkB] = nonKohTrucks;
+  const drvFor = (truckId: string) => seed.drivers.find((d) => d.mainTruckId === truckId)?.id ?? '';
+
+  // 15/12: 2 extra deliveries (fills slot_1 and slot_2)
+  // 16/12: 1 cancelled extra (earlier LTE!) + 1 active preload order (15/12 -> 16/12 evonik)
+  // 20/12: 2 extra deliveries
+  // 21/12: 1 active preload order (20/12 -> 21/12)
+  // 25/12: 2 extra deliveries
+  // 26/12: 1 active preload order (25/12 -> 26/12 evonik)
+  // 27/12: 1 preload-only order (27/12 -> 28/12)
+  const orders: TransportOrder[] = [
+    makeOrder(template, {
+      id: 'k_15_1',
+      lteNumber: '48001',
+      cargoType: 'KOH',
+      collectionDate: '2026-12-15',
+      deliveryDate: '2026-12-15',
+      status: 'assigned',
+      assignedTruckId: trkA.id,
+      assignedDriverId: drvFor(trkA.id),
+    }),
+    makeOrder(template, {
+      id: 'k_15_2',
+      lteNumber: '48002',
+      cargoType: 'KOH',
+      collectionDate: '2026-12-15',
+      deliveryDate: '2026-12-15',
+      status: 'assigned',
+      assignedTruckId: trkB.id,
+      assignedDriverId: drvFor(trkB.id),
+    }),
+    makeOrder(template, {
+      id: 'k_16_cancelled',
+      lteNumber: '48003',
+      cargoType: 'KOH',
+      collectionDate: '2026-12-16',
+      deliveryDate: '2026-12-16',
+      status: 'cancelled',
+      assignedTruckId: trkA.id,
+      assignedDriverId: drvFor(trkA.id),
+    }),
+    makeOrder(template, {
+      id: 'k_16_evonik',
+      lteNumber: '48004',
+      cargoType: 'KOH',
+      customerName: 'Evonik',
+      collectionDate: '2026-12-15',
+      deliveryDate: '2026-12-16',
+      status: 'assigned',
+      assignedTruckId: trkB.id,
+      assignedDriverId: drvFor(trkB.id),
+    }),
+    makeOrder(template, {
+      id: 'k_20_1',
+      lteNumber: '48005',
+      cargoType: 'KOH',
+      collectionDate: '2026-12-20',
+      deliveryDate: '2026-12-20',
+      status: 'assigned',
+      assignedTruckId: trkA.id,
+      assignedDriverId: drvFor(trkA.id),
+    }),
+    makeOrder(template, {
+      id: 'k_20_2',
+      lteNumber: '48006',
+      cargoType: 'KOH',
+      collectionDate: '2026-12-20',
+      deliveryDate: '2026-12-20',
+      status: 'assigned',
+      assignedTruckId: trkB.id,
+      assignedDriverId: drvFor(trkB.id),
+    }),
+    makeOrder(template, {
+      id: 'k_21_preload',
+      lteNumber: '48007',
+      cargoType: 'KOH',
+      collectionDate: '2026-12-20',
+      deliveryDate: '2026-12-21',
+      status: 'assigned',
+      assignedTruckId: trkA.id,
+      assignedDriverId: drvFor(trkA.id),
+    }),
+    makeOrder(template, {
+      id: 'k_25_1',
+      lteNumber: '48008',
+      cargoType: 'KOH',
+      collectionDate: '2026-12-25',
+      deliveryDate: '2026-12-25',
+      status: 'assigned',
+      assignedTruckId: trkA.id,
+      assignedDriverId: drvFor(trkA.id),
+    }),
+    makeOrder(template, {
+      id: 'k_25_2',
+      lteNumber: '48009',
+      cargoType: 'KOH',
+      collectionDate: '2026-12-25',
+      deliveryDate: '2026-12-25',
+      status: 'assigned',
+      assignedTruckId: trkB.id,
+      assignedDriverId: drvFor(trkB.id),
+    }),
+    makeOrder(template, {
+      id: 'k_26_evonik',
+      lteNumber: '48010',
+      cargoType: 'KOH',
+      customerName: 'Evonik',
+      collectionDate: '2026-12-25',
+      deliveryDate: '2026-12-26',
+      status: 'assigned',
+      assignedTruckId: trkB.id,
+      assignedDriverId: drvFor(trkB.id),
+    }),
+    makeOrder(template, {
+      id: 'k_28_preload_edge',
+      lteNumber: '48011',
+      cargoType: 'KOH',
+      collectionDate: '2026-12-27',
+      deliveryDate: '2026-12-28',
+      status: 'assigned',
+      assignedTruckId: trkA.id,
+      assignedDriverId: drvFor(trkA.id),
+    }),
+  ];
+
+  const boardDates = Array.from({ length: 14 }, (_, i) => `2026-12-${String(14 + i).padStart(2, '0')}`);
+  const board = buildBoardScheduleData({
+    orders,
+    boardDates,
+    baseRows,
+    drivers: seed.drivers,
+    trucks: seed.trucks,
+    trailers: seed.trailers,
+    tanks: seed.tanks,
+    vehicleExpiryRecords: seed.vehicleExpiryRecords,
+    products: seed.products,
+  });
+
+  const extraKohRows = board.allRows.filter(
+    (r) => r.isCrossProductRow && r.productGroup.toUpperCase() === 'KOH'
+  );
+  // Peak deliveries on any single day is 2, so ONLY 2 extra rows may be created!
+  assert.equal(extraKohRows.length, 2);
+  // Active orders always fill slot_1 first, even with prior-day preloads and earlier-LTE cancelled orders!
+  assert.equal(board.orderPlacedRowMap.get('k_16_evonik'), 'xprod_KOH_slot_1');
+  assert.equal(board.orderPlacedRowMap.get('k_16_cancelled'), 'xprod_KOH_slot_2');
+  assert.equal(board.orderPlacedRowMap.get('k_21_preload'), 'xprod_KOH_slot_1');
+  assert.equal(board.orderPlacedRowMap.get('k_26_evonik'), 'xprod_KOH_slot_1');
+  assert.equal(board.orderPlacedRowMap.get('k_28_preload_edge'), 'xprod_KOH_slot_1');
 });

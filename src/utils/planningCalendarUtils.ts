@@ -729,7 +729,8 @@ export function buildBoardScheduleData(params: {
   }
 
   const extraRowsByProduct = new Map<string, FleetScheduleRow[]>();
-  const extraSlotOccupiedDates = new Map<string, Set<string>>();
+  const extraSlotDeliveryDates = new Map<string, Set<string>>();
+  const extraSlotPreloadDates = new Map<string, Set<string>>();
   const orderedExtraRows: FleetScheduleRow[] = [];
   const deliveryMap = new Map<string, TransportOrder[]>();
   const preloadMap = new Map<string, TransportOrder[]>();
@@ -751,95 +752,96 @@ export function buildBoardScheduleData(params: {
     rawPlaceholderMap.set(key, list);
   };
 
-  const sortedOrders = sortOrdersProductFirst(orders, products);
+  const getOrCreateExtraSlot = (
+    orderProduct: ProductType,
+    orderProductUpper: string,
+    slotMap: Map<string, Set<string>>,
+    targetDate: string
+  ): FleetScheduleRow => {
+    const slots = extraRowsByProduct.get(orderProductUpper) ?? [];
+    let chosenRow: FleetScheduleRow | undefined;
 
-  for (const order of sortedOrders) {
-    const colDate = getOrderCollectionDate(order);
-    const isDeliveryInRange = boardSet.has(order.deliveryDate);
-    const isPreloadInRange = colDate < order.deliveryDate && boardSet.has(colDate);
-    if (!isDeliveryInRange && !isPreloadInRange) continue;
-
-    const hasAssignedAsset = Boolean(order.assignedTruckId || order.assignedDriverId);
-    if (!hasAssignedAsset) {
-      if (isDeliveryInRange && order.status !== 'cancelled') {
-        const list = unassignedMap.get(order.deliveryDate) ?? [];
-        list.push(order);
-        unassignedMap.set(order.deliveryDate, list);
+    for (const slotRow of slots) {
+      const usedDates = slotMap.get(slotRow.rowId);
+      if (!usedDates || !usedDates.has(targetDate)) {
+        chosenRow = slotRow;
+        break;
       }
-      continue;
     }
 
-    const orderProduct = normalizeProductName(order.cargoType);
-    const orderProductUpper = orderProduct.toUpperCase();
-    const productBaseRows = baseRows.filter(
-      (r) => normalizeProductName(r.productGroup).toUpperCase() === orderProductUpper
-    );
-
-    let targetRow: FleetScheduleRow | undefined =
-      (order.assignedTruckId
-        ? productBaseRows.find((r) => r.truck?.id === order.assignedTruckId)
-        : undefined) ??
-      (order.assignedDriverId
-        ? productBaseRows.find((r) => r.driver?.id === order.assignedDriverId)
-        : undefined);
-
-    const homeRow =
-      (order.assignedDriverId ? homeRowByDriverId.get(order.assignedDriverId) : undefined) ??
-      (order.assignedTruckId ? homeRowByTruckId.get(order.assignedTruckId) : undefined);
-
-    if (!targetRow) {
-      const occupiedDates: string[] = [];
-      if (isDeliveryInRange) occupiedDates.push(order.deliveryDate);
-      if (isPreloadInRange && !occupiedDates.includes(colDate)) occupiedDates.push(colDate);
-
-      const slots = extraRowsByProduct.get(orderProductUpper) ?? [];
-      let chosenRow: FleetScheduleRow | undefined;
-
-      for (const slotRow of slots) {
-        const usedDates = extraSlotOccupiedDates.get(slotRow.rowId);
-        if (!usedDates || occupiedDates.every((d) => !usedDates.has(d))) {
-          chosenRow = slotRow;
-          break;
-        }
-      }
-
-      if (!chosenRow) {
-        const slotNum = slots.length + 1;
-        const xKey = `xprod_${orderProductUpper}_slot_${slotNum}`;
-        chosenRow = {
-          rowId: xKey,
-          unitCode: '',
-          isReliefDriver: false,
-          isCrossProductRow: true,
-          productGroup: orderProduct,
-          driver: null,
-          truck: null,
-          trailer: null,
-          tank: null,
-          plateNumber: 'Cross-Product',
-          trailerCode: '—',
-          tankCode: '—',
-          productLabel: orderProduct,
-          capacityLabel: '',
-          specLabel: '',
-          driverName: 'Cross-Product',
-          driverShortName: '',
-          dateJoined: '',
-          phone: '',
-          isStandaloneCargo: false,
-        };
-        slots.push(chosenRow);
-        extraRowsByProduct.set(orderProductUpper, slots);
-        extraSlotOccupiedDates.set(xKey, new Set<string>());
-        orderedExtraRows.push(chosenRow);
-      }
-
-      const usedDates = extraSlotOccupiedDates.get(chosenRow.rowId)!;
-      for (const d of occupiedDates) {
-        usedDates.add(d);
-      }
-      targetRow = chosenRow;
+    if (!chosenRow) {
+      const slotNum = slots.length + 1;
+      const xKey = `xprod_${orderProductUpper}_slot_${slotNum}`;
+      chosenRow = {
+        rowId: xKey,
+        unitCode: '',
+        isReliefDriver: false,
+        isCrossProductRow: true,
+        productGroup: orderProduct,
+        driver: null,
+        truck: null,
+        trailer: null,
+        tank: null,
+        plateNumber: 'Cross-Product',
+        trailerCode: '—',
+        tankCode: '—',
+        productLabel: orderProduct,
+        capacityLabel: '',
+        specLabel: '',
+        driverName: 'Cross-Product',
+        driverShortName: '',
+        dateJoined: '',
+        phone: '',
+        isStandaloneCargo: false,
+      };
+      slots.push(chosenRow);
+      extraRowsByProduct.set(orderProductUpper, slots);
+      extraSlotDeliveryDates.set(xKey, new Set<string>());
+      extraSlotPreloadDates.set(xKey, new Set<string>());
+      orderedExtraRows.push(chosenRow);
     }
+
+    return chosenRow;
+  };
+
+  // Sort by delivery date first, active orders before cancelled (so cancelled orders never push active ones down), then product & LTE.
+  const sortedOrders = sortOrdersProductFirst(orders, products).sort((a, b) => {
+    if (a.deliveryDate !== b.deliveryDate) return 0;
+    const aCancelled = a.status === 'cancelled';
+    const bCancelled = b.status === 'cancelled';
+    if (aCancelled !== bCancelled) return aCancelled ? 1 : -1;
+    return 0;
+  });
+
+  const preloadOnlyEntries: Array<{
+    order: TransportOrder;
+    colDate: string;
+    orderProduct: ProductType;
+    orderProductUpper: string;
+    targetRow: FleetScheduleRow | undefined;
+    homeRow: FleetScheduleRow | undefined;
+  }> = [];
+
+  const placeOrderIntoMaps = (params: {
+    order: TransportOrder;
+    colDate: string;
+    isDeliveryInRange: boolean;
+    isPreloadInRange: boolean;
+    orderProduct: ProductType;
+    orderProductUpper: string;
+    targetRow: FleetScheduleRow;
+    homeRow: FleetScheduleRow | undefined;
+  }) => {
+    const {
+      order,
+      colDate,
+      isDeliveryInRange,
+      isPreloadInRange,
+      orderProduct,
+      orderProductUpper,
+      targetRow,
+      homeRow,
+    } = params;
 
     orderPlacedRowMap.set(order.id, targetRow.rowId);
 
@@ -877,6 +879,104 @@ export function buildBoardScheduleData(params: {
         });
       }
     }
+  };
+
+  // Pass 1: In-range deliveries pack strictly by deliveryDate so preload dates never leave empty extra rows above a delivery.
+  for (const order of sortedOrders) {
+    const colDate = getOrderCollectionDate(order);
+    const isDeliveryInRange = boardSet.has(order.deliveryDate);
+    const isPreloadInRange = colDate < order.deliveryDate && boardSet.has(colDate);
+    if (!isDeliveryInRange && !isPreloadInRange) continue;
+
+    const hasAssignedAsset = Boolean(order.assignedTruckId || order.assignedDriverId);
+    if (!hasAssignedAsset) {
+      if (isDeliveryInRange && order.status !== 'cancelled') {
+        const list = unassignedMap.get(order.deliveryDate) ?? [];
+        list.push(order);
+        unassignedMap.set(order.deliveryDate, list);
+      }
+      continue;
+    }
+
+    const orderProduct = normalizeProductName(order.cargoType);
+    const orderProductUpper = orderProduct.toUpperCase();
+    const productBaseRows = baseRows.filter(
+      (r) => normalizeProductName(r.productGroup).toUpperCase() === orderProductUpper
+    );
+
+    let targetRow: FleetScheduleRow | undefined =
+      (order.assignedTruckId
+        ? productBaseRows.find((r) => r.truck?.id === order.assignedTruckId)
+        : undefined) ??
+      (order.assignedDriverId
+        ? productBaseRows.find((r) => r.driver?.id === order.assignedDriverId)
+        : undefined);
+
+    const homeRow =
+      (order.assignedDriverId ? homeRowByDriverId.get(order.assignedDriverId) : undefined) ??
+      (order.assignedTruckId ? homeRowByTruckId.get(order.assignedTruckId) : undefined);
+
+    if (!isDeliveryInRange) {
+      preloadOnlyEntries.push({
+        order,
+        colDate,
+        orderProduct,
+        orderProductUpper,
+        targetRow,
+        homeRow,
+      });
+      continue;
+    }
+
+    if (!targetRow) {
+      const chosenRow = getOrCreateExtraSlot(
+        orderProduct,
+        orderProductUpper,
+        extraSlotDeliveryDates,
+        order.deliveryDate
+      );
+      extraSlotDeliveryDates.get(chosenRow.rowId)!.add(order.deliveryDate);
+      if (isPreloadInRange) {
+        extraSlotPreloadDates.get(chosenRow.rowId)!.add(colDate);
+      }
+      targetRow = chosenRow;
+    }
+
+    placeOrderIntoMaps({
+      order,
+      colDate,
+      isDeliveryInRange,
+      isPreloadInRange,
+      orderProduct,
+      orderProductUpper,
+      targetRow,
+      homeRow,
+    });
+  }
+
+  // Pass 2: Preload-only orders (delivery falls after the visible board) reuse existing extra slots before creating new ones.
+  for (const entry of preloadOnlyEntries) {
+    let targetRow = entry.targetRow;
+    if (!targetRow) {
+      const chosenRow = getOrCreateExtraSlot(
+        entry.orderProduct,
+        entry.orderProductUpper,
+        extraSlotPreloadDates,
+        entry.colDate
+      );
+      extraSlotPreloadDates.get(chosenRow.rowId)!.add(entry.colDate);
+      targetRow = chosenRow;
+    }
+    placeOrderIntoMaps({
+      order: entry.order,
+      colDate: entry.colDate,
+      isDeliveryInRange: false,
+      isPreloadInRange: true,
+      orderProduct: entry.orderProduct,
+      orderProductUpper: entry.orderProductUpper,
+      targetRow,
+      homeRow: entry.homeRow,
+    });
   }
 
   const otherProductPlaceholderMap = new Map<string, OtherProductPlaceholder[]>();
