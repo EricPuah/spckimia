@@ -51,6 +51,8 @@ import {
   calculateDriverYearlyLeaveSummary,
   classifyOperationalRegion,
   detectRouteBacktrack,
+  isLongRepositioningLeg,
+  isNearbyTurnaround,
   optimizeOrderRoute,
   pickupRequiresCcmEntry,
   resolveGeoPoint,
@@ -6284,6 +6286,223 @@ test('2-driver orders work across Share Daily, conflicts, swap, and move without
     },
   });
   assert.equal(moveSame.secondaryDriverId, '');
+});
+
+test('Same-day turnaround rejects Rawang -> CIFE as a smooth chain and ranks nearer Tuas -> CIFE ahead with long_deadhead warning on Rawang', () => {
+  // Distance/region helpers
+  assert.equal(isNearbyTurnaround('Tuas', 'CIFE'), true);
+  assert.equal(isNearbyTurnaround('Rawang', 'TMKCB'), true);
+  assert.equal(isNearbyTurnaround('Customs (SG)', 'CIFE'), true);
+  assert.equal(isNearbyTurnaround('Rawang', 'CIFE'), false);
+  assert.equal(isNearbyTurnaround('Penang', 'Kuantan'), false);
+
+  const rawangToCife = isLongRepositioningLeg('Rawang', 'CIFE');
+  assert.equal(rawangToCife.isLong, true);
+  assert.ok(rawangToCife.approxKm > 300);
+
+  const tuasToCife = isLongRepositioningLeg('Tuas', 'CIFE');
+  assert.equal(tuasToCife.isLong, false);
+  assert.ok(tuasToCife.approxKm < 25);
+
+  const penangToKuantan = isLongRepositioningLeg('Penang', 'Kuantan');
+  assert.equal(penangToKuantan.isLong, true);
+
+  const pgSite: CustomerSite = {
+    id: 'site_pg_hypo_local',
+    ownerId: 'user_1',
+    name: 'Pasir Gudang Plant',
+    customerName: 'PG Customer',
+    zone: 'Pasir Gudang',
+    sicNeeded: false,
+    sicTrainingKey: '',
+    requiresHazmat: true,
+    notes: '',
+  };
+  const tuasSite: CustomerSite = {
+    id: 'site_tuas_hypo',
+    ownerId: 'user_1',
+    name: 'Tuas Water Treatment',
+    customerName: 'Tuas Customer',
+    zone: 'Tuas',
+    sicNeeded: false,
+    sicTrainingKey: '',
+    requiresHazmat: true,
+    notes: '',
+  };
+  const rawangOpen: CustomerSite = {
+    id: 'site_rawang_hypo',
+    ownerId: 'user_1',
+    name: 'Rawang Chemical Plant',
+    customerName: 'Rawang Customer',
+    zone: 'Rawang',
+    sicNeeded: false,
+    sicTrainingKey: '',
+    requiresHazmat: true,
+    notes: '',
+  };
+  const cifeOpen: CollectionPoint = {
+    ...collectionPoints[0],
+    id: 'cp_cife_open',
+    name: 'CIFE',
+    zone: 'Jurong Island',
+    sicNeeded: false,
+    sicTrainingKey: '',
+  };
+
+  const trkHilmi: Truck = {
+    ...trucks[0],
+    id: 'trk_jxq1938',
+    plateNumber: 'JXQ1938',
+    mainProduct: 'HYPO',
+    homeDepot: 'Senai',
+  };
+  const trkFandy: Truck = {
+    ...trucks[0],
+    id: 'trk_jwq7738',
+    plateNumber: 'JWQ7738',
+    mainProduct: 'HYPO',
+    homeDepot: 'Senai',
+  };
+  const drvHilmi: DriverRecordView = {
+    ...drivers[0],
+    id: 'drv_hilmi_hypo',
+    name: 'Muhamad Hilmi Bin Othman',
+    mainTruckId: trkHilmi.id,
+    allowedProducts: ['HYPO'],
+    homeDepot: 'Senai',
+  };
+  const drvFandy: DriverRecordView = {
+    ...drivers[0],
+    id: 'drv_fandy_hypo',
+    name: 'Mohd Fandy Lim Bin Mahzan',
+    mainTruckId: trkFandy.id,
+    allowedProducts: ['HYPO'],
+    homeDepot: 'Senai',
+  };
+  const trlHilmi: Trailer = {
+    ...trailers[0],
+    id: 'trl_ja7778',
+    trailerCode: 'T/JA7778',
+    mainTruckId: trkHilmi.id,
+    homeDepot: 'Senai',
+  };
+  const trlFandy: Trailer = {
+    ...trailers[0],
+    id: 'trl_ja7075',
+    trailerCode: 'T/JA7075',
+    mainTruckId: trkFandy.id,
+    homeDepot: 'Senai',
+  };
+  const tnkHilmi: Tank = {
+    ...tanks[0],
+    id: 'tnk_spcu_hilmi',
+    tankCode: 'SPCU240619-2',
+    product: 'HYPO',
+    capacityLiters: 24000,
+    currentTrailerId: trlHilmi.id,
+  };
+  const tnkFandy: Tank = {
+    ...tanks[0],
+    id: 'tnk_spcu_fandy',
+    tankCode: 'SPCU230317-3',
+    product: 'HYPO',
+    capacityLiters: 24000,
+    currentTrailerId: trlFandy.id,
+  };
+
+  // JXQ1938 finishes in Rawang (Selangor) on 2026-12-15
+  const prevRawangOrder: TransportOrder = {
+    ...baseOrder,
+    id: 'ord_46376',
+    lteNumber: '46376',
+    cargoType: 'HYPO',
+    volumeTons: 20,
+    pickupLocation: 'CCM / PGW',
+    siteId: rawangOpen.id,
+    siteName: rawangOpen.name,
+    stops: [{ siteId: rawangOpen.id, siteName: rawangOpen.name, volumeTons: 20 }],
+    collectionDate: '2026-12-14',
+    deliveryDate: '2026-12-15',
+    status: 'assigned',
+    assignedDriverId: drvHilmi.id,
+    assignedTruckId: trkHilmi.id,
+    assignedTrailerId: trlHilmi.id,
+    assignedTankId: tnkHilmi.id,
+  };
+  // JWQ7738 finishes in Tuas (Singapore) on 2026-12-15
+  const prevTuasOrder: TransportOrder = {
+    ...baseOrder,
+    id: 'ord_46375',
+    lteNumber: '46375',
+    cargoType: 'HYPO',
+    volumeTons: 20,
+    pickupLocation: 'CCM / PGW',
+    siteId: tuasSite.id,
+    siteName: tuasSite.name,
+    stops: [{ siteId: tuasSite.id, siteName: tuasSite.name, volumeTons: 20 }],
+    collectionDate: '2026-12-15',
+    deliveryDate: '2026-12-15',
+    status: 'assigned',
+    assignedDriverId: drvFandy.id,
+    assignedTruckId: trkFandy.id,
+    assignedTrailerId: trlFandy.id,
+    assignedTankId: tnkFandy.id,
+  };
+  // Target order collects at CIFE on 2026-12-15 -> delivers to Pasir Gudang on 2026-12-16
+  const targetCifeOrder: TransportOrder = {
+    ...baseOrder,
+    id: 'ord_cife_target',
+    lteNumber: '46380',
+    cargoType: 'HYPO',
+    volumeTons: 20,
+    pickupLocation: 'CIFE',
+    siteId: pgSite.id,
+    siteName: pgSite.name,
+    stops: [{ siteId: pgSite.id, siteName: pgSite.name, volumeTons: 20 }],
+    collectionDate: '2026-12-15',
+    deliveryDate: '2026-12-16',
+    status: 'unassigned',
+    assignedDriverId: '',
+    assignedTruckId: '',
+    assignedTrailerId: '',
+    assignedTankId: '',
+  };
+
+  const analysis = analyzeOrderAssignments(
+    targetCifeOrder,
+    [pgSite, tuasSite, rawangOpen],
+    [drvHilmi, drvFandy],
+    [trkHilmi, trkFandy],
+    [trlHilmi, trlFandy],
+    [tnkHilmi, tnkFandy],
+    [prevRawangOrder, prevTuasOrder, targetCifeOrder],
+    [],
+    [],
+    defaultProducts,
+    [cifeOpen]
+  );
+
+  const fandyCand = analysis.candidates.find((c) => c.truck.id === trkFandy.id);
+  const hilmiCand = analysis.candidates.find((c) => c.truck.id === trkHilmi.id);
+  assert.ok(fandyCand && hilmiCand);
+
+  // Tuas -> CIFE MUST rank #1 above Rawang -> CIFE
+  assert.equal(analysis.candidates[0]?.truck.id, trkFandy.id);
+  assert.equal(fandyCand.routeAnalysis.startLocationLabel, 'Tuas');
+  assert.equal(fandyCand.routeAnalysis.hasLongDeadhead, false);
+  assert.equal(fandyCand.routeAnalysis.routeFlow, 'smooth');
+  assert.ok(fandyCand.score > hilmiCand.score);
+
+  // Rawang -> CIFE MUST NOT be a smooth chain; it is flagged as long_deadhead with warning
+  assert.equal(hilmiCand.routeAnalysis.startLocationLabel, 'Rawang');
+  assert.equal(hilmiCand.isChainedRoute, false);
+  assert.equal(hilmiCand.routeAnalysis.hasLongDeadhead, true);
+  assert.equal(hilmiCand.routeAnalysis.routeFlow, 'long_deadhead');
+  assert.ok((hilmiCand.routeAnalysis.longDeadheadKm ?? 0) > 300);
+  assert.ok(
+    hilmiCand.warnings.some((w) => w.toLowerCase().includes('long repositioning')),
+    'Should warn dispatcher about Rawang -> CIFE long repositioning'
+  );
 });
 
 

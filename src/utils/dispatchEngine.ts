@@ -42,6 +42,7 @@ import {
   classifyOperationalRegion,
   collectionPointRequiresCcmEntry,
   isLocalOrSingaporeRegion,
+  isNearbyTurnaround,
   isSelangorAreaRegion,
   locationRequiresJurongIslandPass,
   optimizeOrderRoute,
@@ -784,9 +785,10 @@ export function resolveOutstationChainContext(
       // Coming out of Singapore to load at Pasir Gudang / local Johor is treated as a reset.
       const isSgToLocalReset =
         prevDeliveryRegion === 'singapore' && targetPickupRegion === 'local_johor';
+      const isNearbyPrevChain = isNearbyTurnaround(prevLastArea, targetOrder.pickupLocation);
       if (!isSgToLocalReset && prevLastArea) {
         startLocation = prevLastArea;
-        if (prevHasOutstation || targetHasOutstation) {
+        if (isNearbyPrevChain && (prevHasOutstation || targetHasOutstation)) {
           involvesOutstationChain = true;
           noteParts.push(
             `Chain after ${prevOrder.lteNumber} delivery (${prevEnd} @ ${prevLastArea}) — collect same day once empty`
@@ -826,12 +828,15 @@ export function resolveOutstationChainContext(
     if (targetIsSelangor) {
       if (nextIsSameDayPreload) {
         // Preloading in/near Selangor on delivery day (e.g. Rawang -> TMKCB -> SG next day)
+        const isNearbyNextChain = isNearbyTurnaround(targetDeliveryArea, nextOrder.pickupLocation);
         nextChainPickupLocation = nextOrder.pickupLocation;
         returnToDepotAfterNextPickup = false;
-        involvesOutstationChain = true;
-        noteParts.push(
-          `Same-day empty pickup for ${nextOrder.lteNumber} (${nextOrder.deliveryDate} · ${nextOrder.pickupLocation})`
-        );
+        if (isNearbyNextChain) {
+          involvesOutstationChain = true;
+          noteParts.push(
+            `Same-day empty pickup for ${nextOrder.lteNumber} (${nextOrder.deliveryDate} · ${nextOrder.pickupLocation})`
+          );
+        }
       } else if (
         minNextDelta === 1 &&
         (nextPickupRegion === 'singapore' || nextDeliveryRegion === 'singapore')
@@ -849,7 +854,7 @@ export function resolveOutstationChainContext(
       if (nextIsSameDayPreload) {
         nextChainPickupLocation = nextOrder.pickupLocation;
         returnToDepotAfterNextPickup = true;
-        if (nextHasOutstation) {
+        if (nextHasOutstation && isNearbyTurnaround(targetDeliveryArea, nextOrder.pickupLocation)) {
           involvesOutstationChain = true;
         }
       }
@@ -857,9 +862,10 @@ export function resolveOutstationChainContext(
     } else {
       // Other outstation delivery (or Selangor pickup -> local delivery)
       if (nextIsSameDayPreload) {
+        const isNearbyNextChain = isNearbyTurnaround(targetDeliveryArea, nextOrder.pickupLocation);
         nextChainPickupLocation = nextOrder.pickupLocation;
         returnToDepotAfterNextPickup = isLocalOrSingaporeRegion(targetDeliveryRegion);
-        if (targetHasOutstation || nextHasOutstation) {
+        if (isNearbyNextChain && (targetHasOutstation || nextHasOutstation)) {
           involvesOutstationChain = true;
           noteParts.push(
             `Same-day empty pickup for ${nextOrder.lteNumber} (${nextOrder.deliveryDate} · ${nextOrder.pickupLocation})`
@@ -2096,10 +2102,15 @@ export function analyzeOrderAssignments(
         score += routeAnalysis.routeEfficiencyPoints;
 
         const isChainedRoute =
-          allowOutstationChain && routeAnalysis.isSmoothChain && !routeAnalysis.hasBacktrack;
+          allowOutstationChain &&
+          routeAnalysis.isSmoothChain &&
+          !routeAnalysis.hasBacktrack &&
+          !routeAnalysis.hasLongDeadhead;
         if (isChainedRoute && routeAnalysis.chainSummary) {
           score += 6;
           reasons.push(routeAnalysis.chainSummary);
+        } else if (routeAnalysis.hasLongDeadhead && routeAnalysis.chainSummary) {
+          warnings.push(routeAnalysis.chainSummary);
         } else if (routeAnalysis.hasBacktrack) {
           warnings.push('Redundant routing (backtracks between regions)');
         }
@@ -2316,10 +2327,15 @@ export function analyzeOrderAssignments(
           score += routeAnalysis.routeEfficiencyPoints;
 
           const isChainedRoute =
-            allowOutstationChain && routeAnalysis.isSmoothChain && !routeAnalysis.hasBacktrack;
+            allowOutstationChain &&
+            routeAnalysis.isSmoothChain &&
+            !routeAnalysis.hasBacktrack &&
+            !routeAnalysis.hasLongDeadhead;
           if (isChainedRoute && routeAnalysis.chainSummary) {
             score += 6;
             reasons.push(routeAnalysis.chainSummary);
+          } else if (routeAnalysis.hasLongDeadhead && routeAnalysis.chainSummary) {
+            warnings.push(routeAnalysis.chainSummary);
           } else if (routeAnalysis.hasBacktrack) {
             warnings.push('Redundant routing (backtracks between regions)');
           }
@@ -2468,8 +2484,10 @@ export function analyzeOrderAssignments(
     if (a.isChainedRoute !== b.isChainedRoute) {
       return a.isChainedRoute ? -1 : 1;
     }
-    if (a.routeAnalysis.hasBacktrack !== b.routeAnalysis.hasBacktrack) {
-      return a.routeAnalysis.hasBacktrack ? 1 : -1;
+    const aRoutePenalty = a.routeAnalysis.hasBacktrack || a.routeAnalysis.hasLongDeadhead;
+    const bRoutePenalty = b.routeAnalysis.hasBacktrack || b.routeAnalysis.hasLongDeadhead;
+    if (aRoutePenalty !== bRoutePenalty) {
+      return aRoutePenalty ? 1 : -1;
     }
 
     if (b.score !== a.score) return b.score - a.score;
@@ -2800,6 +2818,9 @@ export function evaluateManualAssignment(params: {
       isMainCouple: isStandaloneCargo || isMainCouple,
       requiresTankMove: false,
     });
+    if (routeAnalysis.hasLongDeadhead && routeAnalysis.chainSummary) {
+      warnings.push(routeAnalysis.chainSummary);
+    }
   }
 
   const score = Math.max(

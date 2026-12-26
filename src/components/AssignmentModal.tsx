@@ -227,7 +227,11 @@ export function AssignmentModal({
       return dir === -1 ? [...base] : [...base].reverse();
     }
     const flowRank = (cand: AssignmentCandidate) =>
-      cand.isChainedRoute ? 2 : cand.routeAnalysis.hasBacktrack ? 0 : 1;
+      cand.isChainedRoute
+        ? 2
+        : cand.routeAnalysis.hasBacktrack || cand.routeAnalysis.hasLongDeadhead
+        ? 0
+        : 1;
     return [...base].sort((a, b) => {
       switch (matchSortBy) {
         case 'flow':
@@ -1199,6 +1203,10 @@ export function AssignmentModal({
                                 ) : route.hasBacktrack ? (
                                   <span className="text-[11px] font-semibold text-amber-700 whitespace-nowrap">
                                     Redundant U-turn
+                                  </span>
+                                ) : route.hasLongDeadhead ? (
+                                  <span className="text-[11px] font-semibold text-amber-700 whitespace-nowrap">
+                                    Long deadhead
                                   </span>
                                 ) : (
                                   <span className="text-[11px] text-slate-500 whitespace-nowrap">

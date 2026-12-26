@@ -21,6 +21,7 @@ import {
   type DeliveryArea,
 } from '../types/logistics';
 import { siteRequiresJurongIslandPass } from '../utils/routeOptimizer';
+import { extractFirestoreUserMessage } from '../lib/firebase';
 import { useConfirmDelete } from './ConfirmDeleteModal';
 import { BulkActionBar, useBulkSelection } from './BulkActionBar';
 import { RequiredMark } from './RequiredMark';
@@ -59,7 +60,6 @@ export function CustomerSitesView({
   onDeleteSite,
   onSaveArea,
   onDeleteArea,
-  isAdmin = true,
 }: CustomerSitesViewProps) {
   const effectiveSicCatalog = useMemo(
     () => (sicCatalog && sicCatalog.length > 0 ? sicCatalog : CUSTOMER_SIC_CATALOG),
@@ -71,6 +71,7 @@ export function CustomerSitesView({
   const [editing, setEditing] = useState<CustomerSite | null>(null);
   const [modalOpen, setModalOpen] = useState(false);
   const [areasModalOpen, setAreasModalOpen] = useState(false);
+  const [deleteError, setDeleteError] = useState<string | null>(null);
   const confirmDelete = useConfirmDelete();
   const selection = useBulkSelection<string>();
 
@@ -141,35 +142,58 @@ export function CustomerSitesView({
         </div>
       </div>
 
-      {isAdmin && (
-        <BulkActionBar
-          selectedCount={selection.selectedCount}
-          itemLabel="site"
-          onClear={selection.clear}
+      {deleteError && (
+        <div
+          role="alert"
+          className="flex items-start gap-2.5 p-3 bg-red-50 border border-red-200 rounded-lg text-sm text-red-800"
         >
+          <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
+          <span className="flex-1">{deleteError}</span>
           <button
             type="button"
-            onClick={() => {
-              const ids = selection.selectedList;
-              if (ids.length === 0) return;
-              void confirmDelete({
-                entryType: 'Delivery Sites',
-                itemName: `${ids.length} selected delivery site${ids.length === 1 ? '' : 's'}`,
-              }).then(async (confirmed) => {
-                if (!confirmed) return;
+            onClick={() => setDeleteError(null)}
+            aria-label="Dismiss error"
+            className="text-red-500 hover:text-red-800"
+          >
+            <X className="w-4 h-4" />
+          </button>
+        </div>
+      )}
+
+      <BulkActionBar
+        selectedCount={selection.selectedCount}
+        itemLabel="site"
+        onClear={selection.clear}
+      >
+        <button
+          type="button"
+          onClick={() => {
+            const ids = selection.selectedList;
+            if (ids.length === 0) return;
+            void confirmDelete({
+              entryType: 'Delivery Sites',
+              itemName: `${ids.length} selected delivery site${ids.length === 1 ? '' : 's'}`,
+            }).then(async (confirmed) => {
+              if (!confirmed) return;
+              setDeleteError(null);
+              try {
                 for (const id of ids) {
                   await onDeleteSite(id);
                 }
                 selection.clear();
-              });
-            }}
-            className="inline-flex items-center gap-1.5 px-2.5 py-1 text-xs font-semibold text-white bg-red-700 rounded-md hover:bg-red-800"
-          >
-            <Trash2 className="w-3.5 h-3.5" />
-            Delete Selected
-          </button>
-        </BulkActionBar>
-      )}
+              } catch (err) {
+                setDeleteError(
+                  extractFirestoreUserMessage(err, 'Could not delete selected delivery sites.')
+                );
+              }
+            });
+          }}
+          className="inline-flex items-center gap-1.5 px-2.5 py-1 text-xs font-semibold text-white bg-red-700 rounded-md hover:bg-red-800"
+        >
+          <Trash2 className="w-3.5 h-3.5" />
+          Delete Selected
+        </button>
+      </BulkActionBar>
 
       {filtered.length === 0 ? (
         <div className="bg-white border border-slate-200 rounded-xl p-10 text-center space-y-2">
@@ -184,17 +208,15 @@ export function CustomerSitesView({
             <table className="w-full text-left border-collapse">
               <thead>
                 <tr className="border-b border-slate-200 bg-slate-50/70 text-xs font-semibold text-slate-600">
-                  {isAdmin && (
-                    <th className="py-3 px-3 w-10">
-                      <input
-                        type="checkbox"
-                        aria-label="Select all visible delivery sites"
-                        checked={selection.allVisibleSelected(filtered.map((s) => s.id))}
-                        onChange={() => selection.toggleAll(filtered.map((s) => s.id))}
-                        className="rounded border-slate-300 accent-[#132a52]"
-                      />
-                    </th>
-                  )}
+                  <th className="py-3 px-3 w-10">
+                    <input
+                      type="checkbox"
+                      aria-label="Select all visible delivery sites"
+                      checked={selection.allVisibleSelected(filtered.map((s) => s.id))}
+                      onChange={() => selection.toggleAll(filtered.map((s) => s.id))}
+                      className="rounded border-slate-300 accent-[#132a52]"
+                    />
+                  </th>
                   <th className="py-3 px-4">Delivery Site</th>
                   <th className="py-3 px-4">Area</th>
                   <th className="py-3 px-4">Site Entry &amp; Passes</th>
@@ -207,17 +229,15 @@ export function CustomerSitesView({
                   const needsJip = siteRequiresJurongIslandPass(site);
                   return (
                   <tr key={site.id} className="hover:bg-slate-50/60 transition-colors align-top">
-                    {isAdmin && (
-                      <td className="py-3.5 px-3 w-10">
-                        <input
-                          type="checkbox"
-                          aria-label={`Select ${site.name}`}
-                          checked={selection.isSelected(site.id)}
-                          onChange={() => selection.toggleOne(site.id)}
-                          className="rounded border-slate-300 accent-[#132a52]"
-                        />
-                      </td>
-                    )}
+                    <td className="py-3.5 px-3 w-10">
+                      <input
+                        type="checkbox"
+                        aria-label={`Select ${site.name}`}
+                        checked={selection.isSelected(site.id)}
+                        onChange={() => selection.toggleOne(site.id)}
+                        className="rounded border-slate-300 accent-[#132a52]"
+                      />
+                    </td>
                     <td className="py-3.5 px-4 min-w-[220px]">
                       <div className="font-medium text-slate-900">{site.name}</div>
                       {site.notes && (
@@ -268,23 +288,32 @@ export function CustomerSitesView({
                         >
                           <Pencil className="w-4 h-4" />
                         </button>
-                        {isAdmin && (
-                          <button
-                            type="button"
-                            onClick={() => {
-                              void confirmDelete({
-                                entryType: 'Delivery Site',
-                                itemName: site.name,
-                              }).then((confirmed) => {
-                                if (confirmed) void onDeleteSite(site.id);
-                              });
-                            }}
-                            aria-label={`Delete ${site.name}`}
-                            className="p-1.5 text-slate-400 hover:text-red-700 rounded-lg"
-                          >
-                            <Trash2 className="w-4 h-4" />
-                          </button>
-                        )}
+                        <button
+                          type="button"
+                          onClick={() => {
+                            void confirmDelete({
+                              entryType: 'Delivery Site',
+                              itemName: site.name,
+                            }).then(async (confirmed) => {
+                              if (!confirmed) return;
+                              setDeleteError(null);
+                              try {
+                                await onDeleteSite(site.id);
+                                if (selection.isSelected(site.id)) {
+                                  selection.toggleOne(site.id);
+                                }
+                              } catch (err) {
+                                setDeleteError(
+                                  extractFirestoreUserMessage(err, 'Could not delete delivery site.')
+                                );
+                              }
+                            });
+                          }}
+                          aria-label={`Delete ${site.name}`}
+                          className="p-1.5 text-slate-400 hover:text-red-700 rounded-lg"
+                        >
+                          <Trash2 className="w-4 h-4" />
+                        </button>
                       </div>
                     </td>
                   </tr>

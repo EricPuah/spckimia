@@ -159,7 +159,54 @@ export function collectionPointRequiresCcmEntry(
   return pickupRequiresCcmEntry(`${cp.name || ''} ${cp.zone || ''}`);
 }
 
-export type RouteFlowStatus = 'smooth_chain' | 'smooth' | 'backtrack';
+export const MAX_NEARBY_CHAIN_KM = 100;
+
+export function haversineDistanceKm(a: GeoPoint, b: GeoPoint): number {
+  const toRad = (deg: number) => (deg * Math.PI) / 180;
+  const dLat = toRad(b.lat - a.lat);
+  const dLng = toRad(b.lng - a.lng);
+  const lat1 = toRad(a.lat);
+  const lat2 = toRad(b.lat);
+  const sinDLat = Math.sin(dLat / 2);
+  const sinDLng = Math.sin(dLng / 2);
+  const h =
+    sinDLat * sinDLat +
+    Math.cos(lat1) * Math.cos(lat2) * sinDLng * sinDLng;
+  return 2 * 6371 * Math.asin(Math.min(1, Math.sqrt(h)));
+}
+
+export function isNearbyTurnaround(fromLocation: string, toLocation: string): boolean {
+  const fromClean = (fromLocation || '').trim();
+  const toClean = (toLocation || '').trim();
+  if (!fromClean || !toClean) return false;
+  const fromRegion = classifyOperationalRegion(fromClean);
+  const toRegion = classifyOperationalRegion(toClean);
+  if (fromRegion !== toRegion) return false;
+  const fromGeo = resolveGeoPoint(fromClean);
+  const toGeo = resolveGeoPoint(toClean);
+  return haversineDistanceKm(fromGeo, toGeo) <= MAX_NEARBY_CHAIN_KM;
+}
+
+export function isLongRepositioningLeg(
+  fromLocation: string,
+  toLocation: string
+): { isLong: boolean; approxKm: number } {
+  const fromClean = (fromLocation || '').trim();
+  const toClean = (toLocation || '').trim();
+  if (!fromClean || !toClean) return { isLong: false, approxKm: 0 };
+  const fromGeo = resolveGeoPoint(fromClean);
+  const toGeo = resolveGeoPoint(toClean);
+  const approxKm = Math.round(haversineDistanceKm(fromGeo, toGeo));
+  const fromRegion = classifyOperationalRegion(fromClean);
+  const toRegion = classifyOperationalRegion(toClean);
+  const involvesOutstation =
+    !isLocalOrSingaporeRegion(fromRegion) || !isLocalOrSingaporeRegion(toRegion);
+  const isLong =
+    approxKm > MAX_NEARBY_CHAIN_KM || (fromRegion !== toRegion && involvesOutstation);
+  return { isLong, approxKm };
+}
+
+export type RouteFlowStatus = 'smooth_chain' | 'smooth' | 'backtrack' | 'long_deadhead';
 
 export interface RouteStopInput {
   siteId: string;
@@ -175,6 +222,8 @@ export interface RouteProfitAnalysis {
   endTargetLabel: string;
   routeFlow: RouteFlowStatus;
   hasBacktrack: boolean;
+  hasLongDeadhead: boolean;
+  longDeadheadKm?: number;
   isSmoothChain: boolean;
   chainSummary: string;
   crossesSgBorder: boolean;
@@ -236,8 +285,34 @@ export function optimizeOrderRoute(params: {
     startGeo.country === 'SG' ||
     orderedStops.some((s) => s.geo.country === 'SG');
 
+  const startReposition =
+    params.startLocation?.trim() && params.pickupLocation?.trim()
+      ? isLongRepositioningLeg(params.startLocation, params.pickupLocation)
+      : { isLong: false, approxKm: 0 };
+
+  const lastStop = orderedStops[orderedStops.length - 1];
+  const lastStopLocation = lastStop ? lastStop.stop.area || lastStop.stop.siteName : '';
+  const isNightReturnToCustoms =
+    Boolean(params.nextChainPickupLocation?.trim()) &&
+    endGeo.label === 'Customs (SG)';
+  const nextReposition =
+    params.nextChainPickupLocation?.trim() &&
+    lastStopLocation &&
+    !isNightReturnToCustoms
+      ? isLongRepositioningLeg(lastStopLocation, params.nextChainPickupLocation)
+      : { isLong: false, approxKm: 0 };
+
+  const hasLongDeadhead = startReposition.isLong || nextReposition.isLong;
+  const longDeadheadKm = hasLongDeadhead
+    ? Math.max(
+        startReposition.isLong ? startReposition.approxKm : 0,
+        nextReposition.isLong ? nextReposition.approxKm : 0
+      )
+    : undefined;
+
   const isSmoothChain =
     !params.suppressChainBonus &&
+    !hasLongDeadhead &&
     Boolean(params.startLocation?.trim() || params.nextChainPickupLocation?.trim());
 
   // Build active working regional flow (exclude normal home-depot start/end so depot location never skews scoring)
@@ -258,19 +333,32 @@ export function optimizeOrderRoute(params: {
   const hasBacktrack = detectRouteBacktrack(flowRegions);
   const routeFlow: RouteFlowStatus = hasBacktrack
     ? 'backtrack'
+    : hasLongDeadhead
+    ? 'long_deadhead'
     : isSmoothChain
     ? 'smooth_chain'
     : 'smooth';
 
   // Flat, depot-agnostic scoring: Senai and Pasir Gudang score identically.
   const routeEfficiencyPoints =
-    routeFlow === 'smooth_chain' ? 18 : routeFlow === 'backtrack' ? 6 : 12;
+    routeFlow === 'smooth_chain'
+      ? 18
+      : routeFlow === 'backtrack' || routeFlow === 'long_deadhead'
+      ? 6
+      : 12;
 
   const optimizedAreasLabel = orderedStops
     .map((item) => item.geo.label || item.stop.area || item.stop.siteName)
     .join(' → ');
 
+  const longDeadheadNote = startReposition.isLong
+    ? `Long repositioning (${startGeo.label} → ${pickupGeo.label}, ~${startReposition.approxKm} km) — nearer unit preferred`
+    : nextReposition.isLong && lastStop
+    ? `Long repositioning (${lastStop.geo.label} → ${endGeo.label}, ~${nextReposition.approxKm} km) — nearer unit preferred`
+    : '';
+
   const chainSummary =
+    longDeadheadNote ||
     params.chainNote ||
     (isSmoothChain && !hasBacktrack
       ? `Smooth chain from ${startGeo.label}`
@@ -291,6 +379,8 @@ export function optimizeOrderRoute(params: {
     endTargetLabel,
     routeFlow,
     hasBacktrack,
+    hasLongDeadhead,
+    ...(longDeadheadKm !== undefined ? { longDeadheadKm } : {}),
     isSmoothChain,
     chainSummary,
     crossesSgBorder,
