@@ -1,0 +1,6 @@
+{
+  "name": "SPC Dispatch Schedule",
+  "description": "Transport dispatch scheduling system for SPC Kimia Hab covering orders, drivers, trucks, tanks, SIC matrices, and route optimization.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

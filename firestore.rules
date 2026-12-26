@@ -1,0 +1,239 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function isSignedIn() {
+      return request.auth != null
+        && request.auth.token.email is string
+        && request.auth.token.email.size() > 0
+        && request.auth.token.email_verified == true;
+    }
+
+    function authEmailLower() {
+      return request.auth.token.email.lower();
+    }
+
+    function authUserPath() {
+      return /databases/$(database)/documents/authorizedUsers/$(authEmailLower());
+    }
+
+    function authUserData() {
+      return get(authUserPath()).data;
+    }
+
+    function isAuthorizedUser() {
+      return isSignedIn()
+        && exists(authUserPath())
+        && authUserData().status == 'active'
+        && authUserData().workspaceId == 'shared_fleet';
+    }
+
+    function isAdminUser() {
+      return isAuthorizedUser()
+        && authUserData().role == 'admin';
+    }
+
+    function inSharedWorkspace(data) {
+      return data.workspaceId == 'shared_fleet';
+    }
+
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // Strict allowlist for workspace access control
+    match /authorizedUsers/{email} {
+      allow get: if isSignedIn() && authEmailLower() == email.lower();
+      allow list, create, update, delete: if isAdminUser();
+    }
+
+    // Shared fleet workspace collections (no brittle schema/timestamp validators)
+    match /orders/{docId} {
+      allow read: if isAuthorizedUser() && inSharedWorkspace(resource.data);
+      allow create: if isAuthorizedUser() && inSharedWorkspace(request.resource.data);
+      allow update: if isAuthorizedUser()
+        && inSharedWorkspace(resource.data)
+        && inSharedWorkspace(request.resource.data);
+      allow delete: if isAuthorizedUser() && inSharedWorkspace(resource.data);
+    }
+
+    match /deliveryAreas/{docId} {
+      allow read: if isAuthorizedUser() && inSharedWorkspace(resource.data);
+      allow create: if isAuthorizedUser() && inSharedWorkspace(request.resource.data);
+      allow update: if isAuthorizedUser()
+        && inSharedWorkspace(resource.data)
+        && inSharedWorkspace(request.resource.data);
+      allow delete: if isAuthorizedUser() && inSharedWorkspace(resource.data);
+    }
+
+    match /drivers/{docId} {
+      allow read: if isAuthorizedUser() && inSharedWorkspace(resource.data);
+      allow create: if isAuthorizedUser() && inSharedWorkspace(request.resource.data);
+      allow update: if isAuthorizedUser()
+        && inSharedWorkspace(resource.data)
+        && inSharedWorkspace(request.resource.data);
+      allow delete: if isAuthorizedUser() && inSharedWorkspace(resource.data);
+    }
+
+    match /driverSicRecords/{docId} {
+      allow read: if isAuthorizedUser() && inSharedWorkspace(resource.data);
+      allow create: if isAuthorizedUser() && inSharedWorkspace(request.resource.data);
+      allow update: if isAuthorizedUser()
+        && inSharedWorkspace(resource.data)
+        && inSharedWorkspace(request.resource.data);
+      allow delete: if isAuthorizedUser() && inSharedWorkspace(resource.data);
+    }
+
+    match /driverLicenseRecords/{docId} {
+      allow read: if isAuthorizedUser() && inSharedWorkspace(resource.data);
+      allow create: if isAuthorizedUser() && inSharedWorkspace(request.resource.data);
+      allow update: if isAuthorizedUser()
+        && inSharedWorkspace(resource.data)
+        && inSharedWorkspace(request.resource.data);
+      allow delete: if isAuthorizedUser() && inSharedWorkspace(resource.data);
+    }
+
+    match /driverLeaves/{docId} {
+      allow read: if isAuthorizedUser() && inSharedWorkspace(resource.data);
+      allow create: if isAuthorizedUser() && inSharedWorkspace(request.resource.data);
+      allow update: if isAuthorizedUser()
+        && inSharedWorkspace(resource.data)
+        && inSharedWorkspace(request.resource.data);
+      allow delete: if isAuthorizedUser() && inSharedWorkspace(resource.data);
+    }
+
+    match /sicTrainings/{docId} {
+      allow read: if isAuthorizedUser() && inSharedWorkspace(resource.data);
+      allow create: if isAuthorizedUser() && inSharedWorkspace(request.resource.data);
+      allow update: if isAuthorizedUser()
+        && inSharedWorkspace(resource.data)
+        && inSharedWorkspace(request.resource.data);
+      allow delete: if isAuthorizedUser() && inSharedWorkspace(resource.data);
+    }
+
+    match /driverTrainingBookings/{docId} {
+      allow read: if isAuthorizedUser() && inSharedWorkspace(resource.data);
+      allow create: if isAuthorizedUser() && inSharedWorkspace(request.resource.data);
+      allow update: if isAuthorizedUser()
+        && inSharedWorkspace(resource.data)
+        && inSharedWorkspace(request.resource.data);
+      allow delete: if isAuthorizedUser() && inSharedWorkspace(resource.data);
+    }
+
+    match /trucks/{docId} {
+      allow read: if isAuthorizedUser() && inSharedWorkspace(resource.data);
+      allow create: if isAuthorizedUser() && inSharedWorkspace(request.resource.data);
+      allow update: if isAuthorizedUser()
+        && inSharedWorkspace(resource.data)
+        && inSharedWorkspace(request.resource.data);
+      allow delete: if isAuthorizedUser() && inSharedWorkspace(resource.data);
+    }
+
+    match /maintenancePlans/{docId} {
+      allow read: if isAuthorizedUser() && inSharedWorkspace(resource.data);
+      allow create: if isAuthorizedUser() && inSharedWorkspace(request.resource.data);
+      allow update: if isAuthorizedUser()
+        && inSharedWorkspace(resource.data)
+        && inSharedWorkspace(request.resource.data);
+      allow delete: if isAuthorizedUser() && inSharedWorkspace(resource.data);
+    }
+
+    match /truckMovementTypes/{docId} {
+      allow read: if isAuthorizedUser() && inSharedWorkspace(resource.data);
+      allow create: if isAuthorizedUser() && inSharedWorkspace(request.resource.data);
+      allow update: if isAuthorizedUser()
+        && inSharedWorkspace(resource.data)
+        && inSharedWorkspace(request.resource.data);
+      allow delete: if isAuthorizedUser() && inSharedWorkspace(resource.data);
+    }
+
+    match /truckMovements/{docId} {
+      allow read: if isAuthorizedUser() && inSharedWorkspace(resource.data);
+      allow create: if isAuthorizedUser() && inSharedWorkspace(request.resource.data);
+      allow update: if isAuthorizedUser()
+        && inSharedWorkspace(resource.data)
+        && inSharedWorkspace(request.resource.data);
+      allow delete: if isAuthorizedUser() && inSharedWorkspace(resource.data);
+    }
+
+    match /workshops/{docId} {
+      allow read: if isAuthorizedUser() && inSharedWorkspace(resource.data);
+      allow create: if isAuthorizedUser() && inSharedWorkspace(request.resource.data);
+      allow update: if isAuthorizedUser()
+        && inSharedWorkspace(resource.data)
+        && inSharedWorkspace(request.resource.data);
+      allow delete: if isAuthorizedUser() && inSharedWorkspace(resource.data);
+    }
+
+    match /dieselCards/{docId} {
+      allow read: if isAuthorizedUser() && inSharedWorkspace(resource.data);
+      allow create: if isAuthorizedUser() && inSharedWorkspace(request.resource.data);
+      allow update: if isAuthorizedUser()
+        && inSharedWorkspace(resource.data)
+        && inSharedWorkspace(request.resource.data);
+      allow delete: if isAuthorizedUser() && inSharedWorkspace(resource.data);
+    }
+
+    match /vehicleExpiryRecords/{docId} {
+      allow read: if isAuthorizedUser() && inSharedWorkspace(resource.data);
+      allow create: if isAuthorizedUser() && inSharedWorkspace(request.resource.data);
+      allow update: if isAuthorizedUser()
+        && inSharedWorkspace(resource.data)
+        && inSharedWorkspace(request.resource.data);
+      allow delete: if isAuthorizedUser() && inSharedWorkspace(resource.data);
+    }
+
+    match /trailers/{docId} {
+      allow read: if isAuthorizedUser() && inSharedWorkspace(resource.data);
+      allow create: if isAuthorizedUser() && inSharedWorkspace(request.resource.data);
+      allow update: if isAuthorizedUser()
+        && inSharedWorkspace(resource.data)
+        && inSharedWorkspace(request.resource.data);
+      allow delete: if isAuthorizedUser() && inSharedWorkspace(resource.data);
+    }
+
+    match /tanks/{docId} {
+      allow read: if isAuthorizedUser() && inSharedWorkspace(resource.data);
+      allow create: if isAuthorizedUser() && inSharedWorkspace(request.resource.data);
+      allow update: if isAuthorizedUser()
+        && inSharedWorkspace(resource.data)
+        && inSharedWorkspace(request.resource.data);
+      allow delete: if isAuthorizedUser() && inSharedWorkspace(resource.data);
+    }
+
+    match /products/{docId} {
+      allow read: if isAuthorizedUser() && inSharedWorkspace(resource.data);
+      allow create: if isAuthorizedUser() && inSharedWorkspace(request.resource.data);
+      allow update: if isAuthorizedUser()
+        && inSharedWorkspace(resource.data)
+        && inSharedWorkspace(request.resource.data);
+      allow delete: if isAuthorizedUser() && inSharedWorkspace(resource.data);
+    }
+
+    match /customers/{docId} {
+      allow read: if isAuthorizedUser() && inSharedWorkspace(resource.data);
+      allow create: if isAuthorizedUser() && inSharedWorkspace(request.resource.data);
+      allow update: if isAuthorizedUser()
+        && inSharedWorkspace(resource.data)
+        && inSharedWorkspace(request.resource.data);
+      allow delete: if isAuthorizedUser() && inSharedWorkspace(resource.data);
+    }
+
+    match /customerSites/{docId} {
+      allow read: if isAuthorizedUser() && inSharedWorkspace(resource.data);
+      allow create: if isAuthorizedUser() && inSharedWorkspace(request.resource.data);
+      allow update: if isAuthorizedUser()
+        && inSharedWorkspace(resource.data)
+        && inSharedWorkspace(request.resource.data);
+      allow delete: if isAuthorizedUser() && inSharedWorkspace(resource.data);
+    }
+
+    match /collectionPoints/{docId} {
+      allow read: if isAuthorizedUser() && inSharedWorkspace(resource.data);
+      allow create: if isAuthorizedUser() && inSharedWorkspace(request.resource.data);
+      allow update: if isAuthorizedUser()
+        && inSharedWorkspace(resource.data)
+        && inSharedWorkspace(request.resource.data);
+      allow delete: if isAuthorizedUser() && inSharedWorkspace(resource.data);
+    }
+  }
+}

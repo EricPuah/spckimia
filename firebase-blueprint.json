@@ -1,0 +1,556 @@
+{
+  "entities": {
+    "Driver": {
+      "title": "Driver",
+      "description": "Shared fleet driver core profile and optional HR/contact record. Customer SIC trainings live in driverSicRecords and CDL/GDL/medical/passes live in driverLicenseRecords, linked by driverId.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "workspaceId": { "type": "string", "enum": ["shared_fleet"] },
+        "staffNo": { "type": "string", "maxLength": 20 },
+        "name": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "dateJoined": { "type": "string", "maxLength": 20 },
+        "dateResigned": { "type": "string", "maxLength": 20 },
+        "employmentStatus": { "type": "string", "enum": ["ACTIVE", "NON ACTIVE"] },
+        "newNric": { "type": "string", "maxLength": 30 },
+        "dateOfBirth": { "type": "string", "maxLength": 20 },
+        "bloodGroup": { "type": "string", "maxLength": 10 },
+        "nationality": { "type": "string", "maxLength": 40 },
+        "passportNo": { "type": "string", "maxLength": 30 },
+        "passportExpiry": { "type": "string", "maxLength": 20 },
+        "email": { "type": "string", "maxLength": 120 },
+        "workPhone": { "type": "string", "maxLength": 30 },
+        "personalPhone": { "type": "string", "maxLength": 30 },
+        "emergencyPhone": { "type": "string", "maxLength": 30 },
+        "phone": { "type": "string", "maxLength": 30 },
+        "homeDepot": { "type": "string", "enum": ["Senai", "Pasir Gudang"] },
+        "mainTruckId": { "type": "string", "maxLength": 128 },
+        "allowedProducts": { "type": "array" },
+        "annualLeaveEntitlement": { "type": "number" },
+        "extraAnnualLeave": { "type": "number" },
+        "mcEntitlement": { "type": "number" },
+        "extraMcLeave": { "type": "number" },
+        "hazmatCertified": { "type": "boolean" },
+        "availability": { "type": "string", "enum": ["available", "on_route", "off_duty"] },
+        "experienceYears": { "type": "number" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "ownerId", "workspaceId", "name", "homeDepot", "allowedProducts", "hazmatCertified", "availability", "createdAt", "updatedAt"]
+    },
+    "DriverSicRecord": {
+      "title": "DriverSicRecord",
+      "description": "Customer-specific Site Induction Course (SIC) training dates linked to a Driver via driverId foreign key.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "workspaceId": { "type": "string", "enum": ["shared_fleet"] },
+        "driverId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "trainings": { "type": "object" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "ownerId", "workspaceId", "driverId", "trainings", "createdAt", "updatedAt"]
+    },
+    "DriverLicenseRecord": {
+      "title": "DriverLicenseRecord",
+      "description": "Driver CDL driving license, GDL, medical check-up, terminal entry passes, and Jurong Island pass linked to a Driver via driverId foreign key.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "workspaceId": { "type": "string", "enum": ["shared_fleet"] },
+        "driverId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "cdlNo": { "type": "string", "maxLength": 40 },
+        "cdlClass": { "type": "string", "maxLength": 20 },
+        "cdlExpiry": { "type": "string", "maxLength": 20 },
+        "gdlNo": { "type": "string", "maxLength": 30 },
+        "gdlExpiry": { "type": "string", "maxLength": 20 },
+        "medicalCheckupExpiry": { "type": "string", "maxLength": 20 },
+        "driverPasses": { "type": "object" },
+        "jurongIslandPass": { "type": "object" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "ownerId", "workspaceId", "driverId", "cdlNo", "cdlClass", "cdlExpiry", "gdlNo", "gdlExpiry", "medicalCheckupExpiry", "driverPasses", "jurongIslandPass", "createdAt", "updatedAt"]
+    },
+    "DriverLeave": {
+      "title": "DriverLeave",
+      "description": "HR record tracking driver Annual Leave, Medical Certificate (MC), Emergency Leave, or Unpaid Leave date ranges.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "workspaceId": { "type": "string", "enum": ["shared_fleet"] },
+        "driverId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "leaveType": { "type": "string", "enum": ["annual_leave", "mc", "emergency_leave", "unpaid_leave"] },
+        "startDate": { "type": "string", "minLength": 1, "maxLength": 20 },
+        "endDate": { "type": "string", "minLength": 1, "maxLength": 20 },
+        "notes": { "type": "string", "maxLength": 300 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "ownerId", "workspaceId", "driverId", "leaveType", "startDate", "endDate", "notes", "createdAt", "updatedAt"]
+    },
+    "Truck": {
+      "title": "Truck",
+      "description": "Fleet prime mover or truck with assigned main product, home depot, and availability status.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "workspaceId": { "type": "string", "enum": ["shared_fleet"] },
+        "unitCode": { "type": "string", "maxLength": 20 },
+        "plateNumber": { "type": "string", "minLength": 1, "maxLength": 30 },
+        "model": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "truckClass": { "type": "string", "enum": ["prime_mover", "rigid_cargo_truck", "box_van"] },
+        "mainProduct": { "type": "string", "minLength": 1, "maxLength": 40 },
+        "status": { "type": "string", "enum": ["available", "dispatched", "maintenance"] },
+        "homeDepot": { "type": "string", "enum": ["Senai", "Pasir Gudang"] },
+        "expiryDates": { "type": "object" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "ownerId", "workspaceId", "plateNumber", "model", "truckClass", "mainProduct", "status", "homeDepot", "createdAt", "updatedAt"]
+    },
+    "MaintenancePlan": {
+      "title": "MaintenancePlan",
+      "description": "Advance scheduled maintenance window for a truck, trailer, or tank with start/end dates and cancellation status.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "workspaceId": { "type": "string", "enum": ["shared_fleet"] },
+        "assetType": { "type": "string", "enum": ["truck", "trailer", "tank"] },
+        "truckId": { "type": "string", "maxLength": 128 },
+        "trailerId": { "type": "string", "maxLength": 128 },
+        "tankId": { "type": "string", "maxLength": 128 },
+        "startDate": { "type": "string", "minLength": 1, "maxLength": 20 },
+        "endDate": { "type": "string", "minLength": 1, "maxLength": 20 },
+        "reason": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "status": { "type": "string", "enum": ["scheduled", "cancelled"] },
+        "notes": { "type": "string", "maxLength": 300 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "ownerId", "workspaceId", "startDate", "endDate", "reason", "status", "notes", "createdAt", "updatedAt"]
+    },
+    "SicTrainingDefinition": {
+      "title": "SicTrainingDefinition",
+      "description": "Dynamic customer SIC training definition synced with the SIC table and driver training editors.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "workspaceId": { "type": "string", "enum": ["shared_fleet"] },
+        "key": { "type": "string", "minLength": 1, "maxLength": 40, "pattern": "^[A-Z0-9_]+$" },
+        "label": { "type": "string", "minLength": 1, "maxLength": 60 },
+        "dateType": { "type": "string", "enum": ["exp", "attd"] },
+        "notes": { "type": "string", "maxLength": 300 },
+        "hidden": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "ownerId", "workspaceId", "key", "label", "dateType", "notes", "createdAt", "updatedAt"]
+    },
+    "DriverTrainingBooking": {
+      "title": "DriverTrainingBooking",
+      "description": "Scheduled training booking for a driver (optionally with a truck) that surfaces a non-blocking notice during dispatch.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "workspaceId": { "type": "string", "enum": ["shared_fleet"] },
+        "driverId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "truckId": { "type": "string", "maxLength": 128 },
+        "trainingType": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "startDate": { "type": "string", "minLength": 1, "maxLength": 20 },
+        "endDate": { "type": "string", "minLength": 1, "maxLength": 20 },
+        "time": { "type": "string", "maxLength": 10 },
+        "location": { "type": "string", "maxLength": 120 },
+        "status": { "type": "string", "enum": ["scheduled", "completed", "cancelled"] },
+        "notes": { "type": "string", "maxLength": 300 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "ownerId", "workspaceId", "driverId", "truckId", "trainingType", "startDate", "endDate", "time", "location", "status", "notes", "createdAt", "updatedAt"]
+    },
+    "TruckMovementType": {
+      "title": "TruckMovementType",
+      "description": "User-configurable movement type (e.g., Workshop, PUSPAKOM, Tyre Shop, Wash, Depot Transfer) selectable when recording truck movements.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "workspaceId": { "type": "string", "enum": ["shared_fleet"] },
+        "label": { "type": "string", "minLength": 1, "maxLength": 60 },
+        "category": { "type": "string", "maxLength": 60 },
+        "notes": { "type": "string", "maxLength": 300 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "ownerId", "workspaceId", "label", "category", "notes", "createdAt", "updatedAt"]
+    },
+    "Workshop": {
+      "title": "Workshop",
+      "description": "Workshop directory entry containing name, address, and location selectable when logging fleet movements.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "workspaceId": { "type": "string", "enum": ["shared_fleet"] },
+        "name": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "shortName": { "type": "string", "maxLength": 40 },
+        "address": { "type": "string", "maxLength": 240 },
+        "location": { "type": "string", "maxLength": 120 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "ownerId", "workspaceId", "name", "address", "location", "createdAt", "updatedAt"]
+    },
+    "TruckMovement": {
+      "title": "TruckMovement",
+      "description": "Log entry tracking movements of trucks, trailers, and tanks (workshop visit, PUSPAKOM inspection, pass/fail outcome, etc.).",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "workspaceId": { "type": "string", "enum": ["shared_fleet"] },
+        "assetType": { "type": "string", "enum": ["truck", "trailer", "tank"] },
+        "truckId": { "type": "string", "maxLength": 128 },
+        "trailerId": { "type": "string", "maxLength": 128 },
+        "tankId": { "type": "string", "maxLength": 128 },
+        "workshopId": { "type": "string", "maxLength": 128 },
+        "date": { "type": "string", "minLength": 1, "maxLength": 20 },
+        "time": { "type": "string", "maxLength": 10 },
+        "movementType": { "type": "string", "minLength": 1, "maxLength": 60 },
+        "location": { "type": "string", "maxLength": 120 },
+        "outcome": { "type": "string", "enum": ["planned", "in_progress", "completed", "passed", "failed", "cancelled"] },
+        "linkedOrderRef": { "type": "string", "maxLength": 60 },
+        "notes": { "type": "string", "maxLength": 300 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "ownerId", "workspaceId", "date", "time", "movementType", "location", "outcome", "linkedOrderRef", "notes", "createdAt", "updatedAt"]
+    },
+    "DieselCard": {
+      "title": "DieselCard",
+      "description": "Fleet diesel card assignment for Petron or Shell with vehicle plate, card number, PIN, expiry (YYYY-MM), driver name, and remarks.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "workspaceId": { "type": "string", "enum": ["shared_fleet"] },
+        "unitCode": { "type": "string", "maxLength": 20 },
+        "provider": { "type": "string", "enum": ["PETRON", "SHELL"] },
+        "vehiclePlate": { "type": "string", "minLength": 1, "maxLength": 30 },
+        "cardNo": { "type": "string", "maxLength": 40 },
+        "pinNo": { "type": "string", "maxLength": 20 },
+        "expDate": { "type": "string", "maxLength": 20 },
+        "driverName": { "type": "string", "maxLength": 60 },
+        "remark": { "type": "string", "maxLength": 200 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "ownerId", "workspaceId", "provider", "vehiclePlate", "cardNo", "pinNo", "expDate", "driverName", "remark", "createdAt", "updatedAt"]
+    },
+    "VehicleExpiryRecord": {
+      "title": "VehicleExpiryRecord",
+      "description": "Vehicle compliance expiry schedule for truck and trailer pairs covering M'sia RoadTax, S'pore RoadTax, Puspakom, Insurance, and LPKP (60-day reminders).",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "workspaceId": { "type": "string", "enum": ["shared_fleet"] },
+        "truckId": { "type": "string", "maxLength": 128 },
+        "unitCode": { "type": "string", "maxLength": 20 },
+        "truckPlate": { "type": "string", "maxLength": 30 },
+        "trailerPlate": { "type": "string", "maxLength": 30 },
+        "truckDates": { "type": "object" },
+        "trailerDates": { "type": "object" },
+        "notes": { "type": "string", "maxLength": 300 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "ownerId", "workspaceId", "unitCode", "truckPlate", "trailerPlate", "truckDates", "trailerDates", "notes", "createdAt", "updatedAt"]
+    },
+    "Trailer": {
+      "title": "Trailer",
+      "description": "Fleet trailer chassis with a designated main truck couple, home depot, and operational status.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "workspaceId": { "type": "string", "enum": ["shared_fleet"] },
+        "trailerCode": { "type": "string", "minLength": 1, "maxLength": 30 },
+        "chassisType": { "type": "string", "enum": ["iso_20ft"] },
+        "mainTruckId": { "type": "string", "maxLength": 128 },
+        "status": { "type": "string", "enum": ["available", "dispatched", "maintenance"] },
+        "homeDepot": { "type": "string", "enum": ["Senai", "Pasir Gudang"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "ownerId", "workspaceId", "trailerCode", "chassisType", "mainTruckId", "status", "homeDepot", "createdAt", "updatedAt"]
+    },
+    "Tank": {
+      "title": "Tank",
+      "description": "Standalone chemical or cargo tank with capacity in liters, dedicated product, inspection expiry, and current trailer placement.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "workspaceId": { "type": "string", "enum": ["shared_fleet"] },
+        "tankCode": { "type": "string", "minLength": 1, "maxLength": 30 },
+        "product": { "type": "string", "minLength": 1, "maxLength": 40 },
+        "capacityLiters": { "type": "number" },
+        "cleanStatus": { "type": "string", "enum": ["clean", "requires_wash", "in_use"] },
+        "inspectionExpiry": { "type": "string", "maxLength": 20 },
+        "currentTrailerId": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "ownerId", "workspaceId", "tankCode", "product", "capacityLiters", "cleanStatus", "inspectionExpiry", "currentTrailerId", "createdAt", "updatedAt"]
+    },
+    "ProductConfig": {
+      "title": "ProductConfig",
+      "description": "Product catalog configuration including chemical name, formula, Specific Gravity (SG) for tank liter calculations, badge color theme, hazard class, and handling notes.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "workspaceId": { "type": "string", "enum": ["shared_fleet"] },
+        "code": { "type": "string", "minLength": 1, "maxLength": 40 },
+        "name": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "formula": { "type": "string", "maxLength": 40 },
+        "specificGravity": { "type": "number" },
+        "hazardClass": { "type": "string", "maxLength": 60 },
+        "handlingNotes": { "type": "string", "maxLength": 300 },
+        "colorTheme": { "type": "string", "enum": ["blue", "emerald", "red", "orange", "yellow", "slate", "purple", "teal", "indigo", "rose"] },
+        "hidden": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "ownerId", "workspaceId", "code", "name", "formula", "specificGravity", "hazardClass", "handlingNotes", "createdAt", "updatedAt"]
+    },
+    "Customer": {
+      "title": "Customer",
+      "description": "Customer account profile selectable when logging transport orders.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "workspaceId": { "type": "string", "enum": ["shared_fleet"] },
+        "name": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "contactPerson": { "type": "string", "maxLength": 100 },
+        "phone": { "type": "string", "maxLength": 30 },
+        "email": { "type": "string", "maxLength": 120 },
+        "address": { "type": "string", "maxLength": 240 },
+        "notes": { "type": "string", "maxLength": 300 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "ownerId", "workspaceId", "name", "contactPerson", "phone", "email", "address", "notes", "createdAt", "updatedAt"]
+    },
+    "CollectionPoint": {
+      "title": "CollectionPoint",
+      "description": "Collection or pickup location specifying whether SIC is needed for entry, customer-specific SIC code, and Hazmat rules.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "workspaceId": { "type": "string", "enum": ["shared_fleet"] },
+        "name": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "zone": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "sicNeeded": { "type": "boolean" },
+        "sicTrainingKey": { "type": "string", "maxLength": 40 },
+        "requiresHazmat": { "type": "boolean" },
+        "notes": { "type": "string", "maxLength": 300 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "ownerId", "workspaceId", "name", "zone", "sicNeeded", "sicTrainingKey", "requiresHazmat", "notes", "createdAt", "updatedAt"]
+    },
+    "CustomerSite": {
+      "title": "CustomerSite",
+      "description": "Delivery site specifying gate/site name, area, whether SIC is needed for entry, customer-specific SIC code, and Hazmat rules.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "workspaceId": { "type": "string", "enum": ["shared_fleet"] },
+        "name": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "customerName": { "type": "string", "maxLength": 120 },
+        "zone": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "sicNeeded": { "type": "boolean" },
+        "sicTrainingKey": { "type": "string", "maxLength": 40 },
+        "requiresHazmat": { "type": "boolean" },
+        "notes": { "type": "string", "maxLength": 300 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "ownerId", "workspaceId", "name", "customerName", "zone", "sicNeeded", "sicTrainingKey", "requiresHazmat", "notes", "createdAt", "updatedAt"]
+    },
+    "TransportOrder": {
+      "title": "TransportOrder",
+      "description": "Transport order with unique LTE No., optional SO No., customer selection, pickup location, collection & delivery dates, one or more shared delivery stops (tons for liquids or cargo description for Cargo), and assigned driver, truck, trailer, and tank.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "workspaceId": { "type": "string", "enum": ["shared_fleet"] },
+        "lteNumber": { "type": "string", "minLength": 1, "maxLength": 40 },
+        "soNumber": { "type": "string", "maxLength": 40 },
+        "customerId": { "type": "string", "maxLength": 128 },
+        "customerName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "pickupLocation": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "siteId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "siteName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "stops": { "type": "array" },
+        "cargoType": { "type": "string", "minLength": 1, "maxLength": 40 },
+        "volumeTons": { "type": "number" },
+        "cargoText": { "type": "string", "maxLength": 200 },
+        "collectionDate": { "type": "string", "minLength": 1, "maxLength": 20 },
+        "deliveryDate": { "type": "string", "minLength": 1, "maxLength": 20 },
+        "status": { "type": "string", "enum": ["unassigned", "assigned", "completed", "cancelled"] },
+        "assignedDriverId": { "type": "string", "maxLength": 128 },
+        "assignedTruckId": { "type": "string", "maxLength": 128 },
+        "assignedTrailerId": { "type": "string", "maxLength": 128 },
+        "assignedTankId": { "type": "string", "maxLength": 128 },
+        "assignmentScore": { "type": "number" },
+        "assignmentNotes": { "type": "string", "maxLength": 300 },
+        "notes": { "type": "string", "maxLength": 300 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "ownerId", "workspaceId", "lteNumber", "soNumber", "customerName", "pickupLocation", "siteId", "siteName", "stops", "cargoType", "volumeTons", "cargoText", "collectionDate", "deliveryDate", "status", "assignedDriverId", "assignedTruckId", "assignedTrailerId", "assignedTankId", "assignmentScore", "assignmentNotes", "notes", "createdAt", "updatedAt"]
+    },
+    "AuthorizedUser": {
+      "title": "AuthorizedUser",
+      "description": "Allowlisted team member permitted to sign into the shared fleet workspace, with role (admin or dispatcher) and active/revoked status.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 5, "maxLength": 120, "pattern": "^[a-zA-Z0-9._%+\\-]+@[a-zA-Z0-9.\\-]+\\.[a-zA-Z]{2,}$" },
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "workspaceId": { "type": "string", "enum": ["shared_fleet"] },
+        "email": { "type": "string", "minLength": 5, "maxLength": 120, "pattern": "^[a-zA-Z0-9._%+\\-]+@[a-zA-Z0-9.\\-]+\\.[a-zA-Z]{2,}$" },
+        "displayName": { "type": "string", "maxLength": 100 },
+        "role": { "type": "string", "enum": ["admin", "dispatcher"] },
+        "status": { "type": "string", "enum": ["active", "revoked"] },
+        "addedBy": { "type": "string", "maxLength": 120 },
+        "notes": { "type": "string", "maxLength": 300 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "ownerId", "workspaceId", "email", "displayName", "role", "status", "addedBy", "notes", "createdAt", "updatedAt"]
+    },
+    "DeliveryArea": {
+      "title": "DeliveryArea",
+      "description": "Custom delivery and pickup areas grouped by country (Malaysia by state, or Singapore) for organizing sites and order destination dropdowns.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "workspaceId": { "type": "string", "enum": ["shared_fleet"] },
+        "name": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "country": { "type": "string", "enum": ["Malaysia", "Singapore"] },
+        "state": { "type": "string", "minLength": 1, "maxLength": 60 },
+        "notes": { "type": "string", "maxLength": 200 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "ownerId", "workspaceId", "name", "country", "state", "notes", "createdAt", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/drivers/{driverId}": {
+      "schema": { "$ref": "#/entities/Driver" },
+      "description": "Shared fleet drivers core profile and optional HR/contact fields."
+    },
+    "/driverSicRecords/{recordId}": {
+      "schema": { "$ref": "#/entities/DriverSicRecord" },
+      "description": "Shared customer SIC matrix records linked to drivers via driverId foreign key."
+    },
+    "/driverLicenseRecords/{recordId}": {
+      "schema": { "$ref": "#/entities/DriverLicenseRecord" },
+      "description": "Shared CDL, GDL, medical check-up, entry pass, and Jurong Island pass records linked to drivers via driverId foreign key."
+    },
+    "/driverLeaves/{leaveId}": {
+      "schema": { "$ref": "#/entities/DriverLeave" },
+      "description": "Shared driver HR leave and MC records."
+    },
+    "/trucks/{truckId}": {
+      "schema": { "$ref": "#/entities/Truck" },
+      "description": "Shared fleet trucks with main product and depot assignment."
+    },
+    "/sicTrainings/{sicId}": {
+      "schema": { "$ref": "#/entities/SicTrainingDefinition" },
+      "description": "Shared catalog of customer SIC trainings (expiry or attendance based)."
+    },
+    "/driverTrainingBookings/{bookingId}": {
+      "schema": { "$ref": "#/entities/DriverTrainingBooking" },
+      "description": "Shared driver training bookings (optionally reserving a truck) shown as non-blocking notices in dispatch."
+    },
+    "/maintenancePlans/{planId}": {
+      "schema": { "$ref": "#/entities/MaintenancePlan" },
+      "description": "Shared advance maintenance plans for trucks, trailers, and tanks with scheduled date windows."
+    },
+    "/truckMovementTypes/{typeId}": {
+      "schema": { "$ref": "#/entities/TruckMovementType" },
+      "description": "Shared user-editable list of truck movement types."
+    },
+    "/workshops/{workshopId}": {
+      "schema": { "$ref": "#/entities/Workshop" },
+      "description": "Shared workshop directory storing workshop name, address, and location."
+    },
+    "/truckMovements/{movementId}": {
+      "schema": { "$ref": "#/entities/TruckMovement" },
+      "description": "Shared log of truck, trailer, and tank movements, scheduled visits, and inspection pass/fail outcomes."
+    },
+    "/dieselCards/{cardId}": {
+      "schema": { "$ref": "#/entities/DieselCard" },
+      "description": "Shared fleet diesel card records for PETRON and SHELL fuel cards."
+    },
+    "/vehicleExpiryRecords/{recordId}": {
+      "schema": { "$ref": "#/entities/VehicleExpiryRecord" },
+      "description": "Shared truck and trailer compliance expiry dates with 60-day reminders."
+    },
+    "/trailers/{trailerId}": {
+      "schema": { "$ref": "#/entities/Trailer" },
+      "description": "Shared fleet trailers with designated main truck couple and depot assignment."
+    },
+    "/tanks/{tankId}": {
+      "schema": { "$ref": "#/entities/Tank" },
+      "description": "Shared standalone tanks with product, capacity in liters, inspection expiry, and current trailer placement."
+    },
+    "/products/{productId}": {
+      "schema": { "$ref": "#/entities/ProductConfig" },
+      "description": "Shared product catalog with Specific Gravity (SG), badge color theme, and handling specifications."
+    },
+    "/customers/{customerId}": {
+      "schema": { "$ref": "#/entities/Customer" },
+      "description": "Shared customer accounts for transport order creation."
+    },
+    "/customerSites/{siteId}": {
+      "schema": { "$ref": "#/entities/CustomerSite" },
+      "description": "Shared delivery sites with SIC entry requirement and customer training key."
+    },
+    "/collectionPoints/{collectionPointId}": {
+      "schema": { "$ref": "#/entities/CollectionPoint" },
+      "description": "Shared collection and pickup points with SIC/pass entry requirements."
+    },
+    "/orders/{orderId}": {
+      "schema": { "$ref": "#/entities/TransportOrder" },
+      "description": "Shared customer transport orders with LTE No., pickup location, shared delivery stops, and dispatch assignments."
+    },
+    "/authorizedUsers/{userEmail}": {
+      "schema": { "$ref": "#/entities/AuthorizedUser" },
+      "description": "Allowlisted team member emails authorized to read and manage the shared fleet workspace."
+    },
+    "/deliveryAreas/{areaId}": {
+      "schema": { "$ref": "#/entities/DeliveryArea" },
+      "description": "Custom delivery and pickup area definitions organized by Malaysia state or Singapore."
+    }
+  }
+}
