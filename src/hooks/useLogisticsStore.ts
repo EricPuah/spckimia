@@ -88,6 +88,7 @@ import {
   normalizeOrderStatus,
   normalizeProductName,
   normalizeSicKey,
+  normalizeSiteProducts,
   normalizeTrailerChassisType,
   normalizeTruckClass,
   OWNER_ADMIN_EMAIL,
@@ -3564,6 +3565,7 @@ const areasConvertedRef = useRef(false);
         sicNeeded,
         sicTrainingKey: sicKey,
         requiresHazmat: Boolean(input.requiresHazmat),
+        products: normalizeSiteProducts(input.products),
         notes: clampStr(input.notes, FIELD_LIMITS.notesMax),
       };
 
@@ -3588,6 +3590,7 @@ const areasConvertedRef = useRef(false);
             sicNeeded: sanitized.sicNeeded,
             sicTrainingKey: sanitized.sicTrainingKey,
             requiresHazmat: sanitized.requiresHazmat,
+            products: sanitized.products,
             notes: sanitized.notes,
             updatedAt: serverTimestamp(),
           });
@@ -3640,6 +3643,7 @@ const areasConvertedRef = useRef(false);
         sicNeeded,
         sicTrainingKey: sicKey,
         requiresHazmat: Boolean(input.requiresHazmat),
+        products: normalizeSiteProducts(input.products),
         notes: clampStr(input.notes, FIELD_LIMITS.notesMax),
       };
 
@@ -3663,6 +3667,7 @@ const areasConvertedRef = useRef(false);
             sicNeeded: sanitized.sicNeeded,
             sicTrainingKey: sanitized.sicTrainingKey,
             requiresHazmat: sanitized.requiresHazmat,
+            products: sanitized.products,
             notes: sanitized.notes,
             updatedAt: serverTimestamp(),
           });

@@ -11,6 +11,7 @@ import {
   getStopLteLabel,
   groupCollectionPointsByArea,
   isCargoProduct,
+  matchesSiteProduct,
   MAX_ORDER_TONS,
   normalizeProductName,
   pickDefaultCustomerId,
@@ -119,6 +120,8 @@ export function OrderFormModal({
   const [stops, setStops] = useState<DraftStop[]>([]);
   const [notes, setNotes] = useState('');
   const [notesTouched, setNotesTouched] = useState(false);
+  const [showAllPickups, setShowAllPickups] = useState(false);
+  const [showAllSites, setShowAllSites] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
 
@@ -150,8 +153,8 @@ export function OrderFormModal({
     return sortProducts(codes, products);
   }, [products, editingOrder, copyFromOrder]);
 
-  const groupedPickupPoints = useMemo(() => {
-    const source: CollectionPoint[] =
+  const allPickupSource = useMemo<CollectionPoint[]>(
+    () =>
       collectionPoints.length > 0
         ? collectionPoints
         : PICKUP_PRESETS.map((preset, idx) => ({
@@ -164,17 +167,52 @@ export function OrderFormModal({
             sicTrainingKey: '',
             requiresHazmat: false,
             notes: '',
-          }));
-    return groupCollectionPointsByArea(source, deliveryAreas);
-  }, [collectionPoints, deliveryAreas]);
+          })),
+    [collectionPoints]
+  );
+
+  const productFilteredPickupSource = useMemo(
+    () => allPickupSource.filter((cp) => matchesSiteProduct(cp, cargoType)),
+    [allPickupSource, cargoType]
+  );
+
+  const effectivePickupSource = useMemo(
+    () =>
+      showAllPickups || productFilteredPickupSource.length === 0
+        ? allPickupSource
+        : productFilteredPickupSource,
+    [allPickupSource, productFilteredPickupSource, showAllPickups]
+  );
+
+  const hiddenPickupCount = allPickupSource.length - productFilteredPickupSource.length;
+
+  const groupedPickupPoints = useMemo(
+    () => groupCollectionPointsByArea(effectivePickupSource, deliveryAreas),
+    [effectivePickupSource, deliveryAreas]
+  );
 
   const pickupOptionsFlat = useMemo(
     () => groupedPickupPoints.flatMap((group) => group.collectionPoints),
     [groupedPickupPoints]
   );
 
+  const productFilteredSites = useMemo(
+    () => sites.filter((s) => matchesSiteProduct(s, cargoType)),
+    [sites, cargoType]
+  );
+
+  const effectiveSites = useMemo(
+    () =>
+      showAllSites || productFilteredSites.length === 0 ? sites : productFilteredSites,
+    [sites, productFilteredSites, showAllSites]
+  );
+
+  const hiddenSiteCount = sites.length - productFilteredSites.length;
+
   useEffect(() => {
     if (!open) return;
+    setShowAllPickups(false);
+    setShowAllSites(false);
     if (editingOrder) {
       setLteNumber(editingOrder.lteNumber);
       setSoNumber(editingOrder.soNumber ?? '');
@@ -190,7 +228,7 @@ export function OrderFormModal({
           (editingOrder.customerName ? LEGACY_CUSTOMER_OPTION : customers[0]?.id ?? '')
       );
       const editPickupNorm = (editingOrder.pickupLocation || '').trim().toLowerCase();
-      const matchedPickupOption = pickupOptionsFlat.find(
+      const matchedPickupOption = allPickupSource.find(
         (cp) => cp.name.trim().toLowerCase() === editPickupNorm
       );
       setPickupLocation(matchedPickupOption?.name ?? editingOrder.pickupLocation);
@@ -242,7 +280,7 @@ export function OrderFormModal({
           (copyFromOrder.customerName ? LEGACY_CUSTOMER_OPTION : customers[0]?.id ?? '')
       );
       const copyPickupNorm = (copyFromOrder.pickupLocation || '').trim().toLowerCase();
-      const matchedPickupOption = pickupOptionsFlat.find(
+      const matchedPickupOption = allPickupSource.find(
         (cp) => cp.name.trim().toLowerCase() === copyPickupNorm
       );
       setPickupLocation(matchedPickupOption?.name ?? copyFromOrder.pickupLocation);
@@ -301,14 +339,23 @@ export function OrderFormModal({
     const defaultCustomerId = pickDefaultCustomerId(sortedCustomers, defaultProduct);
     const defaultCustomerName =
       sortedCustomers.find((c) => c.id === defaultCustomerId)?.name ?? '';
-    const defaultSite = sites[0];
+    const matchingSitesForDefault = sites.filter((s) => matchesSiteProduct(s, defaultProduct));
+    const defaultSite = matchingSitesForDefault[0] ?? sites[0];
+    const matchingPickupsForDefault = allPickupSource.filter((cp) =>
+      matchesSiteProduct(cp, defaultProduct)
+    );
     const kohDefaults = getKohOrderDefaults({
       cargoType: defaultProduct,
       customerName: defaultCustomerName,
       siteNames: [defaultSite?.name],
     });
     setCustomerId(defaultCustomerId);
-    setPickupLocation(pickDefaultPickupLocation(pickupOptionsFlat, defaultProduct));
+    setPickupLocation(
+      pickDefaultPickupLocation(
+        matchingPickupsForDefault.length > 0 ? matchingPickupsForDefault : allPickupSource,
+        defaultProduct
+      )
+    );
     setCargoType(defaultProduct);
     setCollectionDate(defaultDate);
     setDeliveryDate(defaultDate);
@@ -335,7 +382,7 @@ export function OrderFormModal({
     customers,
     sortedCustomers,
     sites,
-    pickupOptionsFlat,
+    allPickupSource,
     productOptions,
     initialDeliveryDate,
     initialProduct,
@@ -385,8 +432,11 @@ export function OrderFormModal({
     const preferredRepeatableSite = isMonsantoSite(lastStopSite)
       ? lastStopSite
       : stops.map((st) => siteMap.get(st.siteId)).find((s) => isMonsantoSite(s)) ??
+        effectiveSites.find((s) => isMonsantoSite(s)) ??
         sites.find((s) => isMonsantoSite(s));
-    const unusedSite = sites.find((s) => !stops.some((st) => st.siteId === s.id));
+    const unusedSite =
+      effectiveSites.find((s) => !stops.some((st) => st.siteId === s.id)) ??
+      sites.find((s) => !stops.some((st) => st.siteId === s.id));
     const nextSite = unusedSite ?? preferredRepeatableSite;
     if (!nextSite) return;
     const defaultTons = getDefaultTonsForProduct(cargoType);
@@ -704,8 +754,19 @@ export function OrderFormModal({
                   const prevDefault = getDefaultTonsForProduct(cargoType);
                   const nextDefault = getDefaultTonsForProduct(nextProduct);
                   setCargoType(nextProduct);
+                  const nextMatchingPickups = allPickupSource.filter((cp) =>
+                    matchesSiteProduct(cp, nextProduct)
+                  );
+                  const nextMatchingSites = sites.filter((s) =>
+                    matchesSiteProduct(s, nextProduct)
+                  );
                   if (!editingOrder && !copyFromOrder && !pickupTouched) {
-                    setPickupLocation(pickDefaultPickupLocation(pickupOptionsFlat, nextProduct));
+                    setPickupLocation(
+                      pickDefaultPickupLocation(
+                        nextMatchingPickups.length > 0 ? nextMatchingPickups : allPickupSource,
+                        nextProduct
+                      )
+                    );
                   }
                   const nextCustomerId =
                     !editingOrder && !copyFromOrder && !customerTouched
@@ -717,12 +778,32 @@ export function OrderFormModal({
                   if (!editingOrder && !copyFromOrder && !customerTouched) {
                     setCustomerId(nextCustomerId);
                   }
+                  // Compute updated stops so invalid sites for the new product switch automatically on new orders
+                  const usedSiteIds = new Set<string>();
+                  const mappedStops = stops.map((st) => {
+                    if (!editingOrder && !copyFromOrder && nextMatchingSites.length > 0) {
+                      const currentSite = siteMap.get(st.siteId);
+                      const stillAllowed =
+                        currentSite && matchesSiteProduct(currentSite, nextProduct);
+                      if (stillAllowed) {
+                        usedSiteIds.add(currentSite.id);
+                        return st;
+                      }
+                      const replacement =
+                        nextMatchingSites.find(
+                          (s) => !usedSiteIds.has(s.id) || isMonsantoSite(s)
+                        ) ?? nextMatchingSites[0];
+                      usedSiteIds.add(replacement.id);
+                      return { ...st, siteId: replacement.id };
+                    }
+                    return st;
+                  });
                   const nextKohDefaults =
                     !editingOrder && !copyFromOrder
                       ? getKohOrderDefaults({
                           cargoType: nextProduct,
                           customerName: nextCustomerName,
-                          siteNames: stops.map((st) => siteMap.get(st.siteId)?.name),
+                          siteNames: mappedStops.map((st) => siteMap.get(st.siteId)?.name),
                         })
                       : null;
                   if (!editingOrder && !copyFromOrder && !notesTouched) {
@@ -736,8 +817,8 @@ export function OrderFormModal({
                     const effectiveTons = nextKohDefaults
                       ? nextKohDefaults.volumeTons
                       : nextDefault;
-                    setStops((prev) =>
-                      prev.map((st) => {
+                    setStops(
+                      mappedStops.map((st) => {
                         const cur = Number(st.volumeTons);
                         if (
                           !st.volumeTons.trim() ||
@@ -752,6 +833,8 @@ export function OrderFormModal({
                         return st;
                       })
                     );
+                  } else if (!editingOrder && !copyFromOrder) {
+                    setStops(mappedStops);
                   }
                 }}
                 className="w-full px-3 py-2 text-sm bg-white border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-600"
@@ -887,10 +970,28 @@ export function OrderFormModal({
           </div>
 
           <div>
-            <label htmlFor="order-pickup" className="block text-xs font-medium text-slate-700 mb-1.5">
-              Pickup Location
-              <RequiredMark />
-            </label>
+            <div className="flex flex-wrap items-center justify-between gap-2 mb-1.5">
+              <label htmlFor="order-pickup" className="block text-xs font-medium text-slate-700">
+                Pickup Location
+                <RequiredMark />
+              </label>
+              {hiddenPickupCount > 0 &&
+                (productFilteredPickupSource.length === 0 ? (
+                  <span className="text-[11px] font-medium text-slate-500">
+                    No pickups tagged for {cargoType} · Showing all {allPickupSource.length}
+                  </span>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => setShowAllPickups((prev) => !prev)}
+                    className="text-[11px] font-medium text-[#132a52] hover:underline"
+                  >
+                    {showAllPickups
+                      ? `Filter to ${cargoType} (${productFilteredPickupSource.length})`
+                      : `Showing ${productFilteredPickupSource.length} of ${allPickupSource.length} for ${cargoType} · Show all`}
+                  </button>
+                ))}
+            </div>
             <select
               id="order-pickup"
               value={pickupLocation}
@@ -946,6 +1047,22 @@ export function OrderFormModal({
                     ? 'CARGO loads are described freely (pallets, IBC totes, drums) across 1 or more delivery sites.'
                     : 'Add 2 or more delivery sites if this order shares tonnage across multiple stops.'}
                 </p>
+                {hiddenSiteCount > 0 &&
+                  (productFilteredSites.length === 0 ? (
+                    <span className="mt-1 inline-block text-[11px] font-medium text-slate-500">
+                      No sites tagged for {cargoType} · Showing all {sites.length}
+                    </span>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={() => setShowAllSites((prev) => !prev)}
+                      className="mt-1 text-[11px] font-medium text-[#132a52] hover:underline"
+                    >
+                      {showAllSites
+                        ? `Filter to ${cargoType} (${productFilteredSites.length})`
+                        : `Showing ${productFilteredSites.length} of ${sites.length} for ${cargoType} · Show all`}
+                    </button>
+                  ))}
               </div>
               <button
                 type="button"
@@ -972,8 +1089,8 @@ export function OrderFormModal({
                 const availableSitesForStop = sites.filter(
                   (site) =>
                     site.id === stop.siteId ||
-                    !otherPickedIds.has(site.id) ||
-                    isMonsantoSite(site)
+                    (effectiveSites.includes(site) &&
+                      (!otherPickedIds.has(site.id) || isMonsantoSite(site)))
                 );
                 return (
                 <div
@@ -1002,6 +1119,7 @@ export function OrderFormModal({
                       value={stop.siteId}
                       sites={availableSitesForStop}
                       deliveryAreas={deliveryAreas}
+                      products={products}
                       onChange={(nextSiteId) =>
                         handleUpdateStop(stop.key, { siteId: nextSiteId })
                       }

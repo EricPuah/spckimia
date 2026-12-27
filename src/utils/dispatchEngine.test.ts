@@ -104,8 +104,10 @@ import {
   getProductColorStyle,
   groupCollectionPointsByArea,
   hydrateDriverRecords,
+  matchesSiteProduct,
   normalizeOrderStatus,
   normalizeProductName,
+  normalizeSiteProducts,
   normalizeTrailerChassisType,
   normalizeTruckClass,
   sortProducts,
@@ -6687,6 +6689,25 @@ test('Routing and scoring ignore home depot and tank fill %, keep open routes cl
   assert.equal(reloadRoute.hasBacktrack, false);
   assert.equal(reloadRoute.startLocationLabel, 'Tuas');
   assert.equal(reloadRoute.endTargetLabel, 'Jurong Island');
+});
+
+test('normalizeSiteProducts and matchesSiteProduct handle empty unrestricted sites, normalization, and filtering', () => {
+  // Empty / undefined means all products allowed
+  assert.deepEqual(normalizeSiteProducts(undefined), []);
+  assert.deepEqual(normalizeSiteProducts([]), []);
+  assert.equal(matchesSiteProduct({}, 'HYPO'), true);
+  assert.equal(matchesSiteProduct({ products: [] }, 'H2SO4'), true);
+
+  // Deduplicates case-insensitively and normalizes product aliases
+  const normalized = normalizeSiteProducts(['hypo', 'HYPO', '  NaOH ', 'h2so4', '']);
+  assert.deepEqual(normalized, ['HYPO', 'NaOH', 'H2SO4']);
+
+  // Filtering checks exact product match ignoring case & aliases
+  assert.equal(matchesSiteProduct({ products: normalized }, 'HYPO'), true);
+  assert.equal(matchesSiteProduct({ products: normalized }, 'NaOH'), true);
+  assert.equal(matchesSiteProduct({ products: normalized }, 'KOH'), false);
+  assert.equal(matchesSiteProduct({ products: ['KOH'] }, 'KOH'), true);
+  assert.equal(matchesSiteProduct({ products: ['KOH'] }, 'HYPO'), false);
 });
 
 

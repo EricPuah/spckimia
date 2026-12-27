@@ -49,6 +49,7 @@ import {
   type DriverTrainingBooking,
   type MaintenancePlan,
   type MovementAssetType,
+  type OrderStatus,
   type ProductConfig,
   type ProductType,
   type Tank,
@@ -173,6 +174,7 @@ interface PlanningCalendarViewProps {
     }
   ) => Promise<void>;
   onClearAssignment?: (orderId: string) => Promise<void>;
+  onUpdateOrderStatus?: (orderId: string, status: OrderStatus) => Promise<void>;
   onCancelOrderWithReason?: (order: TransportOrder, reason: string) => Promise<void>;
   onDeleteOrder?: (orderId: string) => Promise<void>;
   onReactivateOrder?: (orderId: string) => Promise<void>;
@@ -260,6 +262,7 @@ export function PlanningCalendarView({
   onSwapOrders,
   onMoveOrder,
   onClearAssignment,
+  onUpdateOrderStatus,
   onCancelOrderWithReason,
   onDeleteOrder,
   onReactivateOrder,
@@ -2735,6 +2738,17 @@ export function PlanningCalendarView({
                                                 <Copy className="w-3 h-3" />
                                               </button>
                                             )}
+                                            {order.status === 'assigned' && onUpdateOrderStatus && (
+                                              <button
+                                                type="button"
+                                                onClick={() => void onUpdateOrderStatus(order.id, 'completed')}
+                                                aria-label={`Complete ${order.lteNumber}`}
+                                                title="Mark order completed"
+                                                className="p-0.5 rounded bg-emerald-50 text-emerald-700 border border-emerald-300 hover:bg-emerald-100"
+                                              >
+                                                <CheckCircle2 className="w-3 h-3" />
+                                              </button>
+                                            )}
                                             {modifiable && onCancelOrderWithReason && (
                                               <button
                                                 type="button"
@@ -3131,6 +3145,17 @@ export function PlanningCalendarView({
                                 {order.status === 'unassigned' ? 'Assign Unit' : 'Reassign'}
                               </button>
                             )}
+                            {order.status === 'assigned' && onUpdateOrderStatus && (
+                              <button
+                                type="button"
+                                onClick={() => void onUpdateOrderStatus(order.id, 'completed')}
+                                aria-label={`Complete ${order.lteNumber}`}
+                                className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium text-emerald-700 bg-emerald-50 border border-emerald-200 rounded-lg hover:bg-emerald-100 whitespace-nowrap"
+                              >
+                                <CheckCircle2 className="w-3.5 h-3.5" />
+                                Complete
+                              </button>
+                            )}
                             {order.status !== 'completed' && order.status !== 'cancelled' && (
                               <button
                                 type="button"
@@ -3398,6 +3423,20 @@ export function PlanningCalendarView({
                                   className="p-1 text-blue-700 hover:bg-blue-50 rounded"
                                 >
                                   <TruckIcon className="w-3.5 h-3.5" />
+                                </button>
+                              )}
+                              {order.status === 'assigned' && onUpdateOrderStatus && (
+                                <button
+                                  type="button"
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    void onUpdateOrderStatus(order.id, 'completed');
+                                  }}
+                                  title="Mark order completed"
+                                  aria-label={`Complete ${order.lteNumber}`}
+                                  className="p-1 text-emerald-700 hover:bg-emerald-50 rounded"
+                                >
+                                  <CheckCircle2 className="w-3.5 h-3.5" />
                                 </button>
                               )}
                               {order.status !== 'completed' && order.status !== 'cancelled' && onCancelOrderWithReason && (
@@ -3777,6 +3816,16 @@ export function PlanningCalendarView({
                           className="font-medium text-blue-700 hover:underline"
                         >
                           {order.status === 'unassigned' ? 'Assign Unit' : 'Reassign'}
+                        </button>
+                      )}
+                      {order.status === 'assigned' && onUpdateOrderStatus && (
+                        <button
+                          type="button"
+                          onClick={() => void onUpdateOrderStatus(order.id, 'completed')}
+                          aria-label={`Complete ${order.lteNumber}`}
+                          className="font-medium text-emerald-700 hover:underline"
+                        >
+                          Complete
                         </button>
                       )}
                       {isCancelled && onReactivateOrder && (

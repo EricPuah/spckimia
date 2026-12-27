@@ -7,7 +7,9 @@ import {
   type AreaCountry,
   type CustomerSite,
   type DeliveryArea,
+  type ProductConfig,
 } from '../types/logistics';
+import { ProductBadge } from './ProductBadge';
 
 type RegionFilter = 'ALL' | 'Malaysia' | 'Singapore' | 'Other';
 
@@ -16,6 +18,7 @@ interface DeliverySitePickerProps {
   value: string;
   sites: CustomerSite[];
   deliveryAreas?: DeliveryArea[];
+  products?: ProductConfig[];
   placeholder?: string;
   onChange: (siteId: string) => void;
 }
@@ -80,6 +83,7 @@ export function DeliverySitePicker({
   value,
   sites,
   deliveryAreas = [],
+  products = [],
   placeholder = 'Select delivery site...',
   onChange,
 }: DeliverySitePickerProps) {
@@ -136,6 +140,7 @@ export function DeliverySitePicker({
         site.sicNeeded ? 'sic' : '',
         site.sicTrainingKey || '',
         site.requiresHazmat ? 'hazmat' : '',
+        ...(site.products ?? []),
       ]
         .join(' ')
         .toLowerCase();
@@ -360,7 +365,7 @@ export function DeliverySitePicker({
                     value={query}
                     onChange={(e) => setQuery(e.target.value)}
                     onKeyDown={handleSearchKeyDown}
-                    placeholder="Search site name, customer, area, state, or SIC..."
+                    placeholder="Search site name, customer, area, state, product, or SIC..."
                     aria-label="Search delivery sites"
                     className="w-full pl-9 pr-9 py-2.5 text-sm bg-white border border-slate-300 rounded-lg text-slate-900 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-[#132a52]/25 focus:border-[#132a52]"
                   />
@@ -606,6 +611,18 @@ export function DeliverySitePicker({
                                               .filter(Boolean)
                                               .join(' · ')}
                                           </div>
+                                          {site.products && site.products.length > 0 && (
+                                            <div className="mt-1 flex flex-wrap gap-1">
+                                              {site.products.map((prod) => (
+                                                <ProductBadge
+                                                  key={prod}
+                                                  product={prod}
+                                                  products={products}
+                                                  size="xs"
+                                                />
+                                              ))}
+                                            </div>
+                                          )}
                                         </div>
 
                                         {(site.sicNeeded || site.requiresHazmat) && (

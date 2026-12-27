@@ -1266,6 +1266,7 @@ export interface CollectionPoint {
   workspaceId?: string;
   name: string;
   zone: string;
+  products?: string[];
   sicNeeded: boolean;
   sicTrainingKey: string;
   requiresHazmat: boolean;
@@ -1295,12 +1296,41 @@ export interface CustomerSite {
   name: string;
   customerName?: string;
   zone: string;
+  products?: string[];
   sicNeeded: boolean;
   sicTrainingKey: string;
   requiresHazmat: boolean;
   notes: string;
   createdAt?: unknown;
   updatedAt?: unknown;
+}
+
+export function normalizeSiteProducts(products?: readonly string[] | null): string[] {
+  if (!Array.isArray(products) || products.length === 0) return [];
+  const seen = new Set<string>();
+  const result: string[] = [];
+  for (const item of products) {
+    if (typeof item !== 'string') continue;
+    const trimmed = item.trim();
+    if (!trimmed) continue;
+    const norm = normalizeProductName(trimmed);
+    const key = norm.toUpperCase();
+    if (seen.has(key)) continue;
+    seen.add(key);
+    result.push(norm);
+    if (result.length >= 25) break;
+  }
+  return result;
+}
+
+export function matchesSiteProduct(
+  location: { products?: readonly string[] | null },
+  product: string
+): boolean {
+  const assigned = normalizeSiteProducts(location.products);
+  if (assigned.length === 0) return true;
+  const target = normalizeProductName(product).toUpperCase();
+  return assigned.some((p) => p.toUpperCase() === target);
 }
 
 export interface OrderStop {

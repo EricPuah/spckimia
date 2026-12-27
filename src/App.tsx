@@ -777,6 +777,7 @@ function DispatchShell() {
                   onSwapOrders={store.swapOrderAssignments}
                   onMoveOrder={store.moveOrderAssignment}
                   onClearAssignment={store.clearOrderAssignment}
+                  onUpdateOrderStatus={store.updateOrderStatus}
                   onCancelOrderWithReason={handleCancelOrderWithReason}
                   onDeleteOrder={store.deleteOrder}
                   onReactivateOrder={store.reactivateOrder}
@@ -945,6 +946,7 @@ function DispatchShell() {
                   sites={store.sites}
                   sicCatalog={store.sicCatalog}
                   deliveryAreas={store.deliveryAreas}
+                  products={store.products}
                   onSaveSite={store.saveSite}
                   onDeleteSite={store.deleteSite}
                   onSaveArea={store.saveDeliveryArea}
@@ -957,6 +959,7 @@ function DispatchShell() {
                   collectionPoints={store.collectionPoints}
                   sicCatalog={store.sicCatalog}
                   deliveryAreas={store.deliveryAreas}
+                  products={store.products}
                   onSaveCollectionPoint={store.saveCollectionPoint}
                   onDeleteCollectionPoint={store.deleteCollectionPoint}
                   isAdmin={store.currentUserRole === 'admin'}

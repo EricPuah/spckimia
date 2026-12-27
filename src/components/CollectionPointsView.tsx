@@ -16,9 +16,11 @@ import {
   getCustomerSicSpec,
   getDriverPassSpec,
   getMergedAreaOptions,
+  normalizeSiteProducts,
   type CollectionPoint,
   type CustomerSicSpec,
   type DeliveryArea,
+  type ProductConfig,
 } from '../types/logistics';
 import {
   collectionPointRequiresCcmEntry,
@@ -26,7 +28,9 @@ import {
 } from '../utils/routeOptimizer';
 import { useConfirmDelete } from './ConfirmDeleteModal';
 import { BulkActionBar, useBulkSelection } from './BulkActionBar';
+import { ProductBadge } from './ProductBadge';
 import { RequiredMark } from './RequiredMark';
+import { SiteProductsSelector } from './SiteProductsSelector';
 import { SortControl, compareValues, type SortDirection, type SortOption } from './SortControl';
 
 type PickupSortKey = 'name' | 'zone' | 'sicNeeded';
@@ -41,6 +45,7 @@ interface CollectionPointsViewProps {
   collectionPoints: CollectionPoint[];
   sicCatalog?: CustomerSicSpec[];
   deliveryAreas?: DeliveryArea[];
+  products?: ProductConfig[];
   onSaveCollectionPoint: (input: Omit<CollectionPoint, 'id' | 'ownerId'> & { id?: string }) => Promise<void>;
   onDeleteCollectionPoint: (id: string) => Promise<void>;
   isAdmin?: boolean;
@@ -56,6 +61,7 @@ export function CollectionPointsView({
   collectionPoints,
   sicCatalog,
   deliveryAreas = [],
+  products = [],
   onSaveCollectionPoint,
   onDeleteCollectionPoint,
   isAdmin = true,
@@ -81,7 +87,8 @@ export function CollectionPointsView({
           !q ||
           cp.name.toLowerCase().includes(q) ||
           cp.zone.toLowerCase().includes(q) ||
-          cp.notes.toLowerCase().includes(q)
+          cp.notes.toLowerCase().includes(q) ||
+          (cp.products ?? []).some((p) => p.toLowerCase().includes(q))
       )
       .sort((a, b) => {
         const cmp = compareValues(a[sortBy], b[sortBy]);
@@ -184,6 +191,7 @@ export function CollectionPointsView({
                   )}
                   <th className="py-3 px-4">Pickup Location Name</th>
                   <th className="py-3 px-4">Area / Zone</th>
+                  <th className="py-3 px-4">Products</th>
                   <th className="py-3 px-4">SIC &amp; Entry Requirements</th>
                   <th className="py-3 px-4">Hazmat Policy</th>
                   <th className="py-3 px-4 text-right">Actions</th>
@@ -216,6 +224,23 @@ export function CollectionPointsView({
                       </td>
 
                       <td className="py-3.5 px-4 whitespace-nowrap text-slate-700">{cp.zone}</td>
+
+                      <td className="py-3.5 px-4">
+                        {cp.products && cp.products.length > 0 ? (
+                          <div className="flex flex-wrap gap-1">
+                            {cp.products.map((prod) => (
+                              <ProductBadge
+                                key={prod}
+                                product={prod}
+                                products={products}
+                                size="xs"
+                              />
+                            ))}
+                          </div>
+                        ) : (
+                          <span className="text-xs text-slate-400">All products</span>
+                        )}
+                      </td>
 
                       <td className="py-3.5 px-4 whitespace-nowrap text-xs space-y-1">
                         <div>
@@ -296,6 +321,7 @@ export function CollectionPointsView({
           collectionPoint={editing}
           sicCatalog={effectiveSicCatalog}
           deliveryAreas={deliveryAreas}
+          products={products}
           onClose={() => setModalOpen(false)}
           onSave={onSaveCollectionPoint}
         />
@@ -308,12 +334,14 @@ function CollectionPointFormModal({
   collectionPoint,
   sicCatalog,
   deliveryAreas,
+  products,
   onClose,
   onSave,
 }: {
   collectionPoint: CollectionPoint | null;
   sicCatalog: readonly CustomerSicSpec[];
   deliveryAreas: readonly DeliveryArea[];
+  products: readonly ProductConfig[];
   onClose: () => void;
   onSave: (input: Omit<CollectionPoint, 'id' | 'ownerId'> & { id?: string }) => Promise<void>;
 }) {
@@ -331,6 +359,9 @@ function CollectionPointFormModal({
   const [sicNeeded, setSicNeeded] = useState(collectionPoint?.sicNeeded ?? true);
   const [sicTrainingKey, setSicTrainingKey] = useState(collectionPoint?.sicTrainingKey ?? '');
   const [requiresHazmat, setRequiresHazmat] = useState(collectionPoint?.requiresHazmat ?? true);
+  const [selectedProducts, setSelectedProducts] = useState<string[]>(() =>
+    normalizeSiteProducts(collectionPoint?.products)
+  );
   const [notes, setNotes] = useState(collectionPoint?.notes ?? '');
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
@@ -364,6 +395,7 @@ function CollectionPointFormModal({
         sicNeeded,
         sicTrainingKey: sicNeeded ? sicTrainingKey : '',
         requiresHazmat,
+        products: normalizeSiteProducts(selectedProducts),
         notes: notes.trim(),
       });
       onClose();
@@ -522,6 +554,14 @@ function CollectionPointFormModal({
               <span>Hazmat Equipment &amp; Certification Mandatory</span>
             </label>
           </div>
+
+          <SiteProductsSelector
+            idPrefix="cp"
+            label="Products Collected Here"
+            selectedProducts={selectedProducts}
+            products={products}
+            onChange={setSelectedProducts}
+          />
 
           <div>
             <label htmlFor="cp-notes" className="block text-xs font-medium text-slate-700 mb-1.5">

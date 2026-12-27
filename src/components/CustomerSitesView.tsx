@@ -15,16 +15,20 @@ import {
   buildAreaOptionGroups,
   getCustomerSicSpec,
   getMergedAreaOptions,
+  normalizeSiteProducts,
   type AreaCountry,
   type CustomerSicSpec,
   type CustomerSite,
   type DeliveryArea,
+  type ProductConfig,
 } from '../types/logistics';
 import { siteRequiresJurongIslandPass } from '../utils/routeOptimizer';
 import { extractFirestoreUserMessage } from '../lib/firebase';
 import { useConfirmDelete } from './ConfirmDeleteModal';
 import { BulkActionBar, useBulkSelection } from './BulkActionBar';
+import { ProductBadge } from './ProductBadge';
 import { RequiredMark } from './RequiredMark';
+import { SiteProductsSelector } from './SiteProductsSelector';
 import { SortControl, compareValues, type SortDirection, type SortOption } from './SortControl';
 
 type SiteSortKey = 'name' | 'zone' | 'sicNeeded';
@@ -39,6 +43,7 @@ interface CustomerSitesViewProps {
   sites: CustomerSite[];
   sicCatalog?: CustomerSicSpec[];
   deliveryAreas?: DeliveryArea[];
+  products?: ProductConfig[];
   onSaveSite: (input: Omit<CustomerSite, 'id' | 'ownerId'> & { id?: string }) => Promise<void>;
   onDeleteSite: (id: string) => Promise<void>;
   onSaveArea?: (input: {
@@ -56,6 +61,7 @@ export function CustomerSitesView({
   sites,
   sicCatalog,
   deliveryAreas = [],
+  products = [],
   onSaveSite,
   onDeleteSite,
   onSaveArea,
@@ -84,7 +90,8 @@ export function CustomerSitesView({
           !q ||
           site.name.toLowerCase().includes(q) ||
           site.zone.toLowerCase().includes(q) ||
-          (site.notes ?? '').toLowerCase().includes(q)
+          (site.notes ?? '').toLowerCase().includes(q) ||
+          (site.products ?? []).some((p) => p.toLowerCase().includes(q))
       )
       .sort((a, b) => {
         const cmp = compareValues(a[sortBy], b[sortBy]);
@@ -219,6 +226,7 @@ export function CustomerSitesView({
                   </th>
                   <th className="py-3 px-4">Delivery Site</th>
                   <th className="py-3 px-4">Area</th>
+                  <th className="py-3 px-4">Products</th>
                   <th className="py-3 px-4">Site Entry &amp; Passes</th>
                   <th className="py-3 px-4">CARGO Policy</th>
                   <th className="py-3 px-4 text-right">Actions</th>
@@ -246,6 +254,23 @@ export function CustomerSitesView({
                     </td>
 
                     <td className="py-3.5 px-4 whitespace-nowrap text-slate-700">{site.zone}</td>
+
+                    <td className="py-3.5 px-4">
+                      {site.products && site.products.length > 0 ? (
+                        <div className="flex flex-wrap gap-1">
+                          {site.products.map((prod) => (
+                            <ProductBadge
+                              key={prod}
+                              product={prod}
+                              products={products}
+                              size="xs"
+                            />
+                          ))}
+                        </div>
+                      ) : (
+                        <span className="text-xs text-slate-400">All products</span>
+                      )}
+                    </td>
 
                     <td className="py-3.5 px-4 whitespace-nowrap text-xs space-y-1">
                       <div>
@@ -330,6 +355,7 @@ export function CustomerSitesView({
           site={editing}
           sicCatalog={effectiveSicCatalog}
           deliveryAreas={deliveryAreas}
+          products={products}
           onSaveArea={onSaveArea}
           onClose={() => setModalOpen(false)}
           onSave={onSaveSite}
@@ -352,6 +378,7 @@ function SiteFormModal({
   site,
   sicCatalog,
   deliveryAreas,
+  products,
   onSaveArea,
   onClose,
   onSave,
@@ -359,6 +386,7 @@ function SiteFormModal({
   site: CustomerSite | null;
   sicCatalog: readonly CustomerSicSpec[];
   deliveryAreas: readonly DeliveryArea[];
+  products: readonly ProductConfig[];
   onSaveArea?: (input: {
     id?: string;
     name: string;
@@ -385,6 +413,9 @@ function SiteFormModal({
   const [sicNeeded, setSicNeeded] = useState(site?.sicNeeded ?? true);
   const [sicTrainingKey, setSicTrainingKey] = useState(site?.sicTrainingKey ?? '');
   const [requiresHazmat, setRequiresHazmat] = useState(site?.requiresHazmat ?? false);
+  const [selectedProducts, setSelectedProducts] = useState<string[]>(() =>
+    normalizeSiteProducts(site?.products)
+  );
   const [notes, setNotes] = useState(site?.notes ?? '');
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
@@ -421,6 +452,7 @@ function SiteFormModal({
         sicNeeded,
         sicTrainingKey: sicNeeded ? sicTrainingKey : '',
         requiresHazmat,
+        products: normalizeSiteProducts(selectedProducts),
         notes: notes.trim(),
       });
       onClose();
@@ -604,6 +636,14 @@ function SiteFormModal({
               <span>Hazmat Equipment &amp; Certification Mandatory</span>
             </label>
           </div>
+
+          <SiteProductsSelector
+            idPrefix="site"
+            label="Products Delivered Here"
+            selectedProducts={selectedProducts}
+            products={products}
+            onChange={setSelectedProducts}
+          />
 
           <div>
             <label htmlFor="site-notes" className="block text-xs font-medium text-slate-700 mb-1.5">
