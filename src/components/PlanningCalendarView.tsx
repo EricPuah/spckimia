@@ -2665,19 +2665,29 @@ export function PlanningCalendarView({
                                         )}
 
                                         <div className="pt-1 border-t border-black/10 flex flex-wrap items-center justify-between gap-1 text-[10px]">
-                                          <span className={`font-mono font-semibold ${toneCls.footerText}`}>
-                                            {order.stops && order.stops.length > 1
-                                              ? order.stops
-                                                  .map((_, sIdx) =>
-                                                    getStopLteLabel(
-                                                      order.lteNumber,
-                                                      sIdx,
-                                                      order.stops.length
+                                          <div className="min-w-0 flex flex-col">
+                                            <span className={`font-mono font-semibold ${toneCls.footerText}`}>
+                                              {order.stops && order.stops.length > 1
+                                                ? order.stops
+                                                    .map((_, sIdx) =>
+                                                      getStopLteLabel(
+                                                        order.lteNumber,
+                                                        sIdx,
+                                                        order.stops.length
+                                                      )
                                                     )
-                                                  )
-                                                  .join(', ')
-                                              : order.lteNumber}
-                                          </span>
+                                                    .join(', ')
+                                                : order.lteNumber}
+                                            </span>
+                                            {order.soNumber?.trim() && (
+                                              <span
+                                                title={`SO: ${order.soNumber.trim()}`}
+                                                className={`font-mono text-[9.5px] leading-tight truncate ${toneCls.subText}`}
+                                              >
+                                                SO: {order.soNumber.trim()}
+                                              </span>
+                                            )}
+                                          </div>
                                           <div className="flex flex-wrap items-center gap-0.5">
                                             {modifiable && (
                                               <button
@@ -3632,8 +3642,12 @@ export function PlanningCalendarView({
                                   }`}
                                   aria-hidden="true"
                                 />
-                                <span className="truncate">
-                                  {order.lteNumber} · {prodStyle.label}
+                                <span
+                                  title={`${order.lteNumber}${order.soNumber?.trim() ? ` · SO: ${order.soNumber.trim()}` : ''} · ${prodStyle.label}`}
+                                  className="truncate"
+                                >
+                                  {order.lteNumber}
+                                  {order.soNumber?.trim() ? ` · ${order.soNumber.trim()}` : ''} · {prodStyle.label}
                                 </span>
                               </div>
                             );
