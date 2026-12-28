@@ -302,18 +302,15 @@ export function optimizeOrderRoute(params: {
     : 'chain';
 
   const emptyDistanceKm = hasStart ? startReposition.approxKm : undefined;
-  const hasLongDeadhead = startReposition.isLong || nextReposition.isLong;
-  const longDeadheadKm = hasLongDeadhead
-    ? Math.max(
-        startReposition.isLong ? startReposition.approxKm : 0,
-        nextReposition.isLong ? nextReposition.approxKm : 0
-      )
-    : undefined;
+  // Chaining and deadhead judge strictly how smooth the transition is from the day before
+  // (previous ending location -> today's pickup), never from a future day's order.
+  const hasLongDeadhead = startReposition.isLong;
+  const longDeadheadKm = startReposition.isLong ? startReposition.approxKm : undefined;
 
   const isSmoothChain =
     !params.suppressChainBonus &&
     !hasLongDeadhead &&
-    (hasStart || hasNext);
+    hasStart;
 
   // Only flag backtrack inside this single order's own pickup -> stops sequence
   // (never let a previous or next day's order turn a normal reload into a fake U-turn).
@@ -335,9 +332,12 @@ export function optimizeOrderRoute(params: {
     : 'smooth';
 
   // Depot-agnostic distance-based route scoring: home depot is never used.
+  // Closer previous-day chains (<= 30 km) earn slightly more than 31-90 km chains.
   const routeEfficiencyPoints =
     routeFlow === 'smooth_chain'
-      ? 18
+      ? startReposition.approxKm <= MAX_CLOSE_CHAIN_KM
+        ? 20
+        : 18
       : routeFlow === 'backtrack' || routeFlow === 'long_deadhead'
       ? 6
       : 12;
@@ -348,8 +348,6 @@ export function optimizeOrderRoute(params: {
 
   const longDeadheadNote = startReposition.isLong && startGeo
     ? `Long repositioning (${startGeo.label} → ${pickupGeo.label}, ~${startReposition.approxKm} km) — nearer unit preferred`
-    : nextReposition.isLong && lastStop && endGeo
-    ? `Long repositioning (${lastStop.geo.label} → ${endGeo.label}, ~${nextReposition.approxKm} km) — nearer unit preferred`
     : '';
 
   const chainSummary =

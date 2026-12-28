@@ -121,7 +121,10 @@ export function getConciseCandidateNotices(cand: AssignmentCandidate): string[] 
       w.toLowerCase().includes('cross-depot') ||
       w.toLowerCase().includes('trailer at') ||
       w.toLowerCase().includes('same-day') ||
-      w.toLowerCase().includes('main product is')
+      w.toLowerCase().includes('main product is') ||
+      w.toLowerCase().includes('long repositioning') ||
+      w.toLowerCase().includes('out-of-order') ||
+      w.toLowerCase().includes('backtrack')
     ) {
       pushUnique(w);
     }
@@ -803,14 +806,24 @@ export function resolveOutstationChainContext(
         noteParts.push(
           `Straight to Customs after ${prevEnd} (${prevLastArea}) night return for Singapore`
         );
+      } else if (targetPickupRegion === 'other_outstation' && prevLastArea) {
+        // Track distance from Selangor if the next day picks up in another distant outstation hub.
+        startLocation = prevLastArea;
+        if (isNearbyTurnaround(prevLastArea, targetOrder.pickupLocation)) {
+          involvesOutstationChain = true;
+          noteParts.push(`Chained from ${prevEnd} (${prevLastArea})`);
+        }
       }
       // If targetOrder loads in Johor or Selangor next day, driver already returned down south at night -> starts from home depot.
     } else if (!isLocalOrSingaporeRegion(prevDeliveryRegion) && minPrevDelta === 1) {
-      // Non-local, non-Selangor outstation corridor (e.g. Penang / Kuantan multi-day outstation)
-      if (!isLocalOrSingaporeRegion(targetPickupRegion) && prevLastArea) {
+      // Non-local, non-Selangor outstation corridor (e.g. Penang / Kuantan / Melaka):
+      // always carry forward the previous day's ending location so far repositions are flagged.
+      if (prevLastArea) {
         startLocation = prevLastArea;
-        involvesOutstationChain = true;
-        noteParts.push(`Chained from ${prevEnd} (${prevLastArea})`);
+        if (isNearbyTurnaround(prevLastArea, targetOrder.pickupLocation)) {
+          involvesOutstationChain = true;
+          noteParts.push(`Chained from ${prevEnd} (${prevLastArea})`);
+        }
       }
     }
     // Local (Johor) and Singapore deliveries without same-day preload return straight to home depot.
@@ -819,63 +832,36 @@ export function resolveOutstationChainContext(
   let nextChainPickupLocation: string | undefined;
   let returnToDepotAfterNextPickup = false;
 
+  // Keep next-day pickup purely as forward route context (`Next: ...`) without affecting
+  // smooth-chain status or ranking (which only checks the transition from the day before).
   if (nextOrder && nextOrder.pickupLocation) {
     const nextPickupRegion = classifyOperationalRegion(nextOrder.pickupLocation);
     const nextDeliveryArea = getOrderLastDeliveryLocation(nextOrder, siteMap);
     const nextDeliveryRegion = classifyOperationalRegion(nextDeliveryArea);
-    const nextHasOutstation = orderInvolvesOutstation(nextOrder, siteMap);
 
     if (targetIsSelangor) {
       if (nextIsSameDayPreload) {
-        // Preloading in/near Selangor on delivery day (e.g. Rawang -> TMKCB -> SG next day)
-        const isNearbyNextChain = isNearbyTurnaround(targetDeliveryArea, nextOrder.pickupLocation);
         nextChainPickupLocation = nextOrder.pickupLocation;
         returnToDepotAfterNextPickup = false;
-        if (isNearbyNextChain) {
-          involvesOutstationChain = true;
-          noteParts.push(
-            `Same-day empty pickup for ${nextOrder.lteNumber} (${nextOrder.deliveryDate} · ${nextOrder.pickupLocation})`
-          );
-        }
       } else if (
         minNextDelta === 1 &&
         (nextPickupRegion === 'singapore' || nextDeliveryRegion === 'singapore')
       ) {
-        // Night return from Selangor skips home depot and heads straight to Customs for SG next day.
         nextChainPickupLocation = 'Customs (SG)';
         returnToDepotAfterNextPickup = false;
-        involvesOutstationChain = true;
-        noteParts.push(
-          `Night return straight to Customs for ${nextOrder.deliveryDate} Singapore (${nextOrder.lteNumber})`
-        );
       }
     } else if (isLocalOrSingaporeRegion(targetDeliveryRegion) && !targetHasOutstation) {
-      // Local (Johor) or Singapore delivery: go to same-day preload first if planned, then back to home depot.
       if (nextIsSameDayPreload) {
         nextChainPickupLocation = nextOrder.pickupLocation;
         returnToDepotAfterNextPickup = true;
-        if (nextHasOutstation && isNearbyTurnaround(targetDeliveryArea, nextOrder.pickupLocation)) {
-          involvesOutstationChain = true;
-        }
       }
-      // If no same-day preload, driver returns straight to home depot (nextChainPickupLocation remains undefined).
     } else {
-      // Other outstation delivery (or Selangor pickup -> local delivery)
       if (nextIsSameDayPreload) {
-        const isNearbyNextChain = isNearbyTurnaround(targetDeliveryArea, nextOrder.pickupLocation);
         nextChainPickupLocation = nextOrder.pickupLocation;
         returnToDepotAfterNextPickup = isLocalOrSingaporeRegion(targetDeliveryRegion);
-        if (isNearbyNextChain && (targetHasOutstation || nextHasOutstation)) {
-          involvesOutstationChain = true;
-          noteParts.push(
-            `Same-day empty pickup for ${nextOrder.lteNumber} (${nextOrder.deliveryDate} · ${nextOrder.pickupLocation})`
-          );
-        }
       } else if (minNextDelta === 1 && !isLocalOrSingaporeRegion(nextPickupRegion)) {
         nextChainPickupLocation = nextOrder.pickupLocation;
         returnToDepotAfterNextPickup = false;
-        involvesOutstationChain = true;
-        noteParts.push(`Next ${nextOrder.deliveryDate} (${nextOrder.pickupLocation})`);
       }
     }
   }
@@ -2478,6 +2464,16 @@ export function analyzeOrderAssignments(
     }
 
     if (b.score !== a.score) return b.score - a.score;
+    // When both candidates chain smoothly from the day before with the same score, prefer the shorter empty leg.
+    if (
+      a.isChainedRoute &&
+      b.isChainedRoute &&
+      typeof a.routeAnalysis.emptyDistanceKm === 'number' &&
+      typeof b.routeAnalysis.emptyDistanceKm === 'number' &&
+      a.routeAnalysis.emptyDistanceKm !== b.routeAnalysis.emptyDistanceKm
+    ) {
+      return a.routeAnalysis.emptyDistanceKm - b.routeAnalysis.emptyDistanceKm;
+    }
     if (hasRowPreference) {
       const prefDiff = getRowPreferenceTier(b) - getRowPreferenceTier(a);
       if (prefDiff !== 0) return prefDiff;

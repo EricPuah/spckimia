@@ -1234,6 +1234,13 @@ export function AssignmentModal({
                                       ? ` (~${route.emptyDistanceKm} km)`
                                       : ''}
                                   </span>
+                                ) : route.emptyLegStatus === 'chain' ? (
+                                  <span className="text-[11px] font-medium text-slate-700 whitespace-nowrap">
+                                    Nearby
+                                    {typeof route.emptyDistanceKm === 'number'
+                                      ? ` (~${route.emptyDistanceKm} km)`
+                                      : ''}
+                                  </span>
                                 ) : route.emptyLegStatus === 'border' ? (
                                   <span className="text-[11px] text-slate-600 whitespace-nowrap">
                                     Border crossing

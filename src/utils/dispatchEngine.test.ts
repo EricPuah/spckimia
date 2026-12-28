@@ -6710,5 +6710,164 @@ test('normalizeSiteProducts and matchesSiteProduct handle empty unrestricted sit
   assert.equal(matchesSiteProduct({ products: ['KOH'] }, 'HYPO'), false);
 });
 
+test('Chaining judges smoothness strictly from the day before, flags far outstation starts, surfaces long repositioning notices, and prefers closer empty legs', () => {
+  const penangSite: CustomerSite = {
+    id: 'site_penang_chain',
+    ownerId: 'user_1',
+    name: 'Penang Plant',
+    customerName: 'North Customer',
+    zone: 'Penang',
+    sicNeeded: false,
+    sicTrainingKey: '',
+    requiresHazmat: true,
+    notes: '',
+  };
+  const pgSite: CustomerSite = {
+    id: 'site_pg_chain',
+    ownerId: 'user_1',
+    name: 'PG Plant',
+    customerName: 'PG Customer',
+    zone: 'Pasir Gudang',
+    sicNeeded: false,
+    sicTrainingKey: '',
+    requiresHazmat: true,
+    notes: '',
+  };
+  const bantingPickup: CollectionPoint = {
+    ...collectionPoints[0],
+    id: 'cp_banting_chain',
+    name: 'Banting',
+    zone: 'Banting',
+    sicNeeded: false,
+    sicTrainingKey: '',
+  };
+  const pgPickup: CollectionPoint = {
+    ...collectionPoints[0],
+    id: 'cp_pg_chain',
+    name: 'PGW',
+    zone: 'Pasir Gudang',
+    sicNeeded: false,
+    sicTrainingKey: '',
+  };
+
+  // 1. Future order alone does NOT mark smooth_chain or trigger long_deadhead on today's order
+  const futureOnlyRoute = optimizeOrderRoute({
+    pickupLocation: 'PGW',
+    nextChainPickupLocation: 'Penang',
+    stops: [{ siteId: pgSite.id, siteName: pgSite.name, area: 'Pasir Gudang', volumeTons: 20 }],
+    volumeTons: 20,
+    requiredLiters: 16000,
+    tankCapacityLiters: 24000,
+    isMainCouple: true,
+  });
+  assert.equal(futureOnlyRoute.isSmoothChain, false);
+  assert.equal(futureOnlyRoute.hasLongDeadhead, false);
+  assert.equal(futureOnlyRoute.routeFlow, 'smooth');
+  assert.equal(futureOnlyRoute.endTargetLabel, 'Penang');
+
+  // 2. Smooth start from the day before stays smooth even if a far next-day pickup exists
+  const smoothFromPrevRoute = optimizeOrderRoute({
+    startLocation: 'Tuas',
+    pickupLocation: 'CIFE',
+    nextChainPickupLocation: 'Penang',
+    stops: [{ siteId: pgSite.id, siteName: pgSite.name, area: 'Pasir Gudang', volumeTons: 20 }],
+    volumeTons: 20,
+    requiredLiters: 16000,
+    tankCapacityLiters: 24000,
+    isMainCouple: true,
+  });
+  assert.equal(smoothFromPrevRoute.isSmoothChain, true);
+  assert.equal(smoothFromPrevRoute.hasLongDeadhead, false);
+  assert.equal(smoothFromPrevRoute.routeFlow, 'smooth_chain');
+  assert.equal(smoothFromPrevRoute.routeEfficiencyPoints, 20);
+
+  // 3. Close previous-day chain (<= 30 km) scores higher than 31-90 km chain
+  const nearbyChainRoute = optimizeOrderRoute({
+    startLocation: 'Rawang',
+    pickupLocation: 'Banting',
+    stops: [{ siteId: pgSite.id, siteName: pgSite.name, area: 'Pasir Gudang', volumeTons: 20 }],
+    volumeTons: 20,
+    requiredLiters: 16000,
+    tankCapacityLiters: 24000,
+    isMainCouple: true,
+  });
+  assert.equal(nearbyChainRoute.routeFlow, 'smooth_chain');
+  assert.equal(nearbyChainRoute.routeEfficiencyPoints, 18);
+  assert.ok(smoothFromPrevRoute.routeEfficiencyPoints > nearbyChainRoute.routeEfficiencyPoints);
+
+  // 4. Truck finishing in Penang yesterday before a Pasir Gudang pickup today is flagged as long_deadhead
+  //    with a visible concise warning and ranks below an open truck.
+  const trkFar: Truck = { ...trucks[0], id: 'trk_far_pg', plateNumber: 'JAA1111', mainProduct: 'HYPO', homeDepot: 'Senai' };
+  const trkOpen: Truck = { ...trucks[0], id: 'trk_open_pg', plateNumber: 'JBB2222', mainProduct: 'HYPO', homeDepot: 'Senai' };
+  const drvFar: DriverRecordView = { ...drivers[0], id: 'drv_far_pg', name: 'Far Driver', mainTruckId: trkFar.id, allowedProducts: ['HYPO'] };
+  const drvOpen: DriverRecordView = { ...drivers[0], id: 'drv_open_pg', name: 'Open Driver', mainTruckId: trkOpen.id, allowedProducts: ['HYPO'] };
+  const trlFar: Trailer = { ...trailers[0], id: 'trl_far_pg', trailerCode: 'T/F1', mainTruckId: trkFar.id };
+  const trlOpen: Trailer = { ...trailers[0], id: 'trl_open_pg', trailerCode: 'T/O1', mainTruckId: trkOpen.id };
+  const tnkFar: Tank = { ...tanks[0], id: 'tnk_far_pg', tankCode: 'TNK-F1', product: 'HYPO', capacityLiters: 24000, currentTrailerId: trlFar.id };
+  const tnkOpen: Tank = { ...tanks[0], id: 'tnk_open_pg', tankCode: 'TNK-O1', product: 'HYPO', capacityLiters: 24000, currentTrailerId: trlOpen.id };
+
+  const yesterdayPenang: TransportOrder = {
+    ...baseOrder,
+    id: 'ord_penang_prev',
+    lteNumber: '48001',
+    cargoType: 'HYPO',
+    volumeTons: 20,
+    pickupLocation: 'Banting',
+    siteId: penangSite.id,
+    siteName: penangSite.name,
+    stops: [{ siteId: penangSite.id, siteName: penangSite.name, volumeTons: 20 }],
+    collectionDate: '2026-12-20',
+    deliveryDate: '2026-12-21',
+    status: 'assigned',
+    assignedDriverId: drvFar.id,
+    assignedTruckId: trkFar.id,
+    assignedTrailerId: trlFar.id,
+    assignedTankId: tnkFar.id,
+  };
+  const todayPg: TransportOrder = {
+    ...baseOrder,
+    id: 'ord_pg_today',
+    lteNumber: '48002',
+    cargoType: 'HYPO',
+    volumeTons: 20,
+    pickupLocation: 'PGW',
+    siteId: pgSite.id,
+    siteName: pgSite.name,
+    stops: [{ siteId: pgSite.id, siteName: pgSite.name, volumeTons: 20 }],
+    collectionDate: '2026-12-22',
+    deliveryDate: '2026-12-22',
+    status: 'unassigned',
+    assignedDriverId: '',
+    assignedTruckId: '',
+    assignedTrailerId: '',
+    assignedTankId: '',
+  };
+
+  const analysis = analyzeOrderAssignments(
+    todayPg,
+    [penangSite, pgSite],
+    [drvFar, drvOpen],
+    [trkFar, trkOpen],
+    [trlFar, trlOpen],
+    [tnkFar, tnkOpen],
+    [yesterdayPenang, todayPg],
+    [],
+    [],
+    defaultProducts,
+    [bantingPickup, pgPickup]
+  );
+  assert.equal(analysis.candidates[0]?.truck.id, trkOpen.id);
+  const farCand = analysis.candidates.find((c) => c.truck.id === trkFar.id);
+  assert.ok(farCand);
+  assert.equal(farCand.routeAnalysis.startLocationLabel, 'Penang');
+  assert.equal(farCand.routeAnalysis.hasLongDeadhead, true);
+  assert.equal(farCand.isChainedRoute, false);
+  const farNotices = getConciseCandidateNotices(farCand);
+  assert.ok(
+    farNotices.some((n) => n.toLowerCase().includes('long repositioning')),
+    'Concise candidate notices must surface long repositioning warning'
+  );
+});
+
 
 
